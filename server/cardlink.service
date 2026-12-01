@@ -1,0 +1,12 @@
+[Unit]
+Description=CardLink – companion service (screen, keyboard, files)
+After=network-online.target
+
+[Service]
+ExecStart=/usr/bin/python3 %h/.local/lib/cardlink/cardlink.py
+Restart=on-failure
+RestartSec=3
+Nice=5
+
+[Install]
+WantedBy=default.target

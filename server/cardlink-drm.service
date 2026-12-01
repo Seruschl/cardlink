@@ -1,0 +1,34 @@
+[Unit]
+Description=CardLink DRM capture (reads the displayed panel image for CardLink)
+
+[Service]
+ExecStart=/usr/bin/python3 /usr/local/lib/cardlink/cardlink-drm.py
+Restart=on-failure
+RestartSec=3
+Nice=5
+RuntimeDirectory=cardlink
+RuntimeDirectoryMode=0755
+# Sandboxing: only card1, no network, only CAP_SYS_ADMIN (for GETFB2 handles)
+CapabilityBoundingSet=CAP_SYS_ADMIN CAP_CHOWN
+AmbientCapabilities=
+NoNewPrivileges=yes
+DevicePolicy=closed
+DeviceAllow=/dev/dri/card1 rw
+PrivateNetwork=yes
+RestrictAddressFamilies=AF_UNIX
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+RestrictNamespaces=yes
+RestrictRealtime=yes
+LockPersonality=yes
+SystemCallArchitectures=native
+UMask=0077
+
+[Install]
+WantedBy=multi-user.target

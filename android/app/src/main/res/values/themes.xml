@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="AppTheme" parent="@android:style/Theme.DeviceDefault.NoActionBar">
+        <item name="android:colorAccent">#FFE0A030</item>
+        <item name="android:colorPrimary">#FF1B1E24</item>
+        <item name="android:statusBarColor">#FF14161A</item>
+        <item name="android:navigationBarColor">#FF14161A</item>
+        <item name="android:windowBackground">@color/bg</item>
+    </style>
+    <style name="AppTheme.Translucent" parent="@android:style/Theme.DeviceDefault.Dialog.NoActionBar">
+        <item name="android:windowIsTranslucent">true</item>
+        <item name="android:windowBackground">@android:color/transparent</item>
+        <item name="android:backgroundDimEnabled">false</item>
+    </style>
+</resources>

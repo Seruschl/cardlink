@@ -1,0 +1,435 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CardLink</title>
+<!-- CardLink web interface – Copyright (C) 2026 CardLink contributors – GPL-3.0-or-later -->
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Crect x='1' y='3' width='14' height='10' rx='2' fill='%23f5c542'/%3E%3Crect x='3' y='5' width='10' height='5' fill='%2314161a'/%3E%3C/svg%3E">
+<style>
+  :root { --bg:#14161a; --panel:#1f232b; --line:#2c313b; --fg:#e6e8ec; --dim:#9aa1ad; --acc:#f5c542; --bad:#ff6b6b; --ok:#5fd38a; }
+  * { box-sizing: border-box; }
+  html, body { margin:0; height:100%; background:var(--bg); color:var(--fg); font:14px/1.4 system-ui, sans-serif; }
+  body { display:flex; flex-direction:column; }
+  header { display:flex; align-items:center; gap:8px; padding:8px 12px; background:var(--panel); border-bottom:1px solid var(--line); }
+  header h1 { font-size:16px; margin:0 12px 0 0; }
+  .tab { background:none; border:0; color:var(--dim); padding:6px 10px; border-radius:6px; cursor:pointer; font:inherit; }
+  .tab.on { color:var(--fg); background:var(--line); }
+  #status { margin-left:auto; color:var(--dim); font-size:13px; white-space:nowrap; }
+  #status .dot { color:var(--bad); } #status.ok .dot { color:var(--ok); }
+  main { flex:1; overflow:auto; padding:12px; }
+  .page { display:none; } .page.on { display:block; }
+  button.k, .row button, .bar button { background:var(--panel); color:var(--fg); border:1px solid var(--line); border-radius:6px; padding:6px 10px; font:inherit; cursor:pointer; user-select:none; touch-action:none; }
+  button.k:hover, .row button:hover, .bar button:hover { border-color:var(--dim); }
+  button.k.down, button.k.latched { background:var(--acc); color:#14161a; border-color:var(--acc); }
+  #screenWrap { display:flex; justify-content:center; outline:none; position:relative; }
+  #screen { image-rendering:pixelated; background:#000; border:2px solid var(--line); border-radius:4px; cursor:text; }
+  #screenWrap:focus #screen { border-color:var(--acc); }
+  #msg { position:absolute; inset:0; display:none; align-items:center; justify-content:center; pointer-events:none; }
+  #msg span { background:rgba(20,22,26,.85); padding:8px 14px; border-radius:6px; }
+  .hint { color:var(--dim); font-size:12px; text-align:center; margin:6px 0 10px; }
+  .bar { display:flex; flex-wrap:wrap; gap:6px; justify-content:center; margin:8px 0; }
+  .bar input[type=text] { flex:1; min-width:200px; max-width:520px; background:var(--panel); color:var(--fg); border:1px solid var(--line); border-radius:6px; padding:6px 8px; font:inherit; }
+  .bar label { display:flex; align-items:center; gap:4px; color:var(--dim); }
+  #path { font-family:ui-monospace, monospace; color:var(--dim); margin:0 0 8px; word-break:break-all; }
+  #list { width:100%; border-collapse:collapse; }
+  #list td { padding:5px 8px; border-bottom:1px solid var(--line); }
+  #list tr:hover { background:var(--panel); }
+  #list td.n { cursor:pointer; word-break:break-all; }
+  #list td.s, #list td.d { color:var(--dim); white-space:nowrap; font-size:13px; }
+  #list td.a { white-space:nowrap; text-align:right; }
+  .row button { padding:2px 8px; font-size:12px; }
+  #drop { border:2px dashed var(--line); border-radius:8px; padding:10px; text-align:center; color:var(--dim); margin-bottom:8px; }
+  #drop.over { border-color:var(--acc); color:var(--acc); }
+  #prog { color:var(--acc); min-height:1.4em; }
+  #modal { position:fixed; inset:0; background:rgba(0,0,0,.55); display:none; align-items:center; justify-content:center; }
+  #modal.on { display:flex; }
+  #modal form { background:var(--panel); border:1px solid var(--line); border-radius:10px; padding:16px; min-width:320px; display:flex; flex-direction:column; gap:10px; }
+  #modal input { background:var(--bg); color:var(--fg); border:1px solid var(--line); border-radius:6px; padding:6px 8px; font:inherit; }
+  #modal .btns { display:flex; justify-content:flex-end; gap:8px; }
+  #modal button { background:var(--line); color:var(--fg); border:0; border-radius:6px; padding:6px 12px; font:inherit; cursor:pointer; }
+  #modal button.pri { background:var(--acc); color:#14161a; }
+  #toast { position:fixed; bottom:16px; left:50%; transform:translateX(-50%); background:var(--panel); border:1px solid var(--line); padding:8px 14px; border-radius:8px; display:none; }
+</style>
+</head>
+<body>
+<header>
+  <h1>CardLink</h1>
+  <button class="tab on" data-p="pScreen" data-en="Screen">Bildschirm</button>
+  <button class="tab" data-p="pFiles" data-en="Files">Dateien</button>
+  <span id="status"><span class="dot">●</span> <span id="stText" data-en="disconnected">getrennt</span></span>
+  <button class="tab" id="btnLang" title="Sprache / Language">EN</button>
+  <button class="tab" id="btnSettings" title="Token ändern" data-en-title="Change token">⚙</button>
+</header>
+<main>
+  <section class="page on" id="pScreen">
+    <div id="screenWrap" tabindex="0">
+      <canvas id="screen" width="320" height="170"></canvas>
+      <div id="msg"><span></span></div>
+    </div>
+    <div class="hint" data-en="Click the image: your keyboard types directly on the Cardputer (keys can be held, e.g. Esc).">Ins Bild klicken: deine Tastatur tippt direkt auf dem Cardputer (Tasten lassen sich halten, z. B. Esc).</div>
+    <div class="bar" id="keybar"></div>
+    <div class="bar">
+      <input type="text" id="txt" placeholder="Text an den Cardputer …" data-en-ph="Text to the Cardputer …">
+      <label><input type="checkbox" id="txtEnter"> + Enter</label>
+      <button id="txtSend" data-en="Send">Senden</button>
+      <button id="shot">Screenshot</button>
+      <label title="Bild weich skalieren" data-en-title="Smooth scaling"><input type="checkbox" id="smooth"> <span data-en="smooth">weich</span></label>
+    </div>
+  </section>
+  <section class="page" id="pFiles">
+    <div class="bar" style="justify-content:flex-start">
+      <button id="fUp">⬆</button><button id="fHome">~</button><button id="fReload" data-en="Reload">Neu laden</button>
+      <button id="fMkdir" data-en="New folder">Neuer Ordner</button><button id="fUpload" data-en="Upload">Hochladen</button>
+      <input type="file" id="fInput" multiple hidden>
+    </div>
+    <div id="path"></div>
+    <div id="drop" data-en="Drag files here to upload">Dateien hierher ziehen zum Hochladen</div>
+    <div id="prog"></div>
+    <table id="list"></table>
+  </section>
+</main>
+<div id="modal"><form><div id="mTitle"></div><input id="mInput"><div class="btns"><button type="button" id="mCancel" data-en="Cancel">Abbrechen</button><button class="pri" id="mOk">OK</button></div></form></div>
+<div id="toast"></div>
+<script>
+"use strict";
+const $ = s => document.querySelector(s);
+
+// ---------- Language ------------------------------------------------------
+const urlLang = new URLSearchParams(location.search).get("lang");
+if (urlLang === "de" || urlLang === "en") localStorage.setItem("cardlink-lang", urlLang);
+const LANG = localStorage.getItem("cardlink-lang") || ((navigator.language || "en").toLowerCase().startsWith("de") ? "de" : "en");
+const t = (de, en) => LANG === "de" ? de : en;
+document.documentElement.lang = LANG;
+if (LANG === "en") {
+  document.querySelectorAll("[data-en]").forEach(e => e.textContent = e.dataset.en);
+  document.querySelectorAll("[data-en-ph]").forEach(e => e.placeholder = e.dataset.enPh);
+  document.querySelectorAll("[data-en-title]").forEach(e => e.title = e.dataset.enTitle);
+}
+$("#btnLang").textContent = LANG === "de" ? "EN" : "DE";
+$("#btnLang").onclick = () => { localStorage.setItem("cardlink-lang", LANG === "de" ? "en" : "de"); location.reload(); };
+const W0 = 320, H0 = 170;
+
+// ---------- Token ---------------------------------------------------------
+if (location.hash.startsWith("#t=")) {
+  localStorage.setItem("cardlink-token", decodeURIComponent(location.hash.slice(3)));
+  history.replaceState(null, "", location.pathname + location.search);
+}
+let token = localStorage.getItem("cardlink-token") || "";
+
+function toast(t, ms = 2500) {
+  const e = $("#toast"); e.textContent = t; e.style.display = "block";
+  clearTimeout(toast.t); toast.t = setTimeout(() => e.style.display = "none", ms);
+}
+
+function ask(title, value = "", withInput = true) {
+  return new Promise(res => {
+    const m = $("#modal"), inp = $("#mInput");
+    $("#mTitle").textContent = title;
+    inp.style.display = withInput ? "" : "none"; inp.value = value;
+    m.classList.add("on"); (withInput ? inp : $("#mOk")).focus(); inp.select();
+    const done = v => { m.classList.remove("on"); m.querySelector("form").onsubmit = null; $("#mCancel").onclick = null; res(v); };
+    m.querySelector("form").onsubmit = e => { e.preventDefault(); done(withInput ? inp.value : true); };
+    $("#mCancel").onclick = () => done(null);
+  });
+}
+
+async function api(path, opts = {}) {
+  opts.headers = Object.assign({ "X-Token": token, "Accept-Language": LANG }, opts.headers || {});
+  const r = await fetch(path, opts);
+  if (!r.ok) {
+    let msg = "HTTP " + r.status;
+    try { msg = (await r.json()).error || msg; } catch (e) {}
+    if (r.status === 401) msg = t("Token falsch", "Wrong token");
+    const err = new Error(msg); err.status = r.status; throw err;
+  }
+  return r;
+}
+const post = (path, obj) => api(path, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(obj) }).then(r => r.json());
+
+async function askToken() {
+  const tok = await ask(t("Token (auf dem Cardputer: cat ~/.config/cardlink/token)", "Token (on the Cardputer: cat ~/.config/cardlink/token)"), token);
+  if (tok === null) return;
+  token = tok.trim(); localStorage.setItem("cardlink-token", token);
+  restartStream();
+}
+$("#btnSettings").onclick = askToken;
+
+// ---------- Tabs ----------------------------------------------------------
+document.querySelectorAll(".tab[data-p]").forEach(b => b.onclick = () => {
+  document.querySelectorAll(".tab[data-p]").forEach(x => x.classList.toggle("on", x === b));
+  document.querySelectorAll(".page").forEach(p => p.classList.toggle("on", p.id === b.dataset.p));
+  if (b.dataset.p === "pFiles" && !files.loaded) files.load(files.path);
+  if (b.dataset.p === "pScreen") $("#screenWrap").focus();
+});
+
+// ---------- Screen --------------------------------------------------------
+const cv = $("#screen"), ctx = cv.getContext("2d");
+let img = ctx.createImageData(W0, H0), fw = W0, fh = H0;
+let streamCtl = null, frames = 0, lastBlank = false;
+
+function fitCanvas() {
+  const maxW = $("main").clientWidth - 28, maxH = window.innerHeight - 330;
+  let s = Math.max(1, Math.floor(Math.min(maxW / fw, Math.max(fh, maxH) / fh)));
+  if ($("#smooth").checked) s = Math.max(1, Math.min(maxW / fw, Math.max(fh, maxH) / fh));
+  cv.style.width = Math.round(fw * s) + "px"; cv.style.height = Math.round(fh * s) + "px";
+}
+window.addEventListener("resize", fitCanvas);
+$("#smooth").checked = localStorage.getItem("cardlink-smooth") === "1";
+$("#smooth").onchange = () => { localStorage.setItem("cardlink-smooth", $("#smooth").checked ? "1" : "0"); cv.style.imageRendering = $("#smooth").checked ? "auto" : "pixelated"; fitCanvas(); };
+$("#smooth").onchange();
+
+function setStatus(ok, text) { $("#status").classList.toggle("ok", ok); $("#stText").textContent = text; }
+function showMsg(t) { const m = $("#msg"); m.style.display = t ? "flex" : "none"; m.firstElementChild.textContent = t || ""; }
+
+async function inflate(u8) {
+  const ds = new DecompressionStream("deflate");
+  const out = new Response(new Blob([u8]).stream().pipeThrough(ds));
+  return new Uint8Array(await out.arrayBuffer());
+}
+
+function blit(y, rows, data) {
+  const px = img.data;
+  let o = y * fw * 4;
+  const n = Math.min(rows * fw, data.length >> 1);
+  for (let i = 0; i < n; i++) {
+    const v = data[2 * i] | (data[2 * i + 1] << 8);
+    const r = v >> 11, g = (v >> 5) & 63, b = v & 31;
+    px[o] = (r << 3) | (r >> 2); px[o + 1] = (g << 2) | (g >> 4); px[o + 2] = (b << 3) | (b >> 2); px[o + 3] = 255;
+    o += 4;
+  }
+}
+
+function isBlank() {
+  const px = img.data;
+  for (let i = 0; i < px.length; i += 4 * 37) if (px[i] | px[i + 1] | px[i + 2]) return false;
+  return true;
+}
+
+async function runStream(ctl) {
+  const r = await api("/api/stream?fps=15", { signal: ctl.signal });
+  setStatus(true, t("verbunden", "connected"));
+  const reader = r.body.getReader();
+  let buf = new Uint8Array(0);
+  const need = async n => {
+    while (buf.length < n) {
+      const { value, done } = await reader.read();
+      if (done) throw new Error(t("Stream beendet", "stream ended"));
+      const nb = new Uint8Array(buf.length + value.length); nb.set(buf); nb.set(value, buf.length); buf = nb;
+    }
+  };
+  for (;;) {
+    await need(12);
+    const dv = new DataView(buf.buffer, buf.byteOffset, 12);
+    const y = dv.getUint16(0), rows = dv.getUint16(2), w = dv.getUint16(4), h = dv.getUint16(6), len = dv.getUint32(8);
+    if (w !== fw || h !== fh) { fw = w; fh = h; cv.width = w; cv.height = h; img = ctx.createImageData(w, h); fitCanvas(); }
+    await need(12 + len);
+    const comp = buf.slice(12, 12 + len); buf = buf.slice(12 + len);
+    if (!rows) continue;
+    blit(y, rows, await inflate(comp));
+    ctx.putImageData(img, 0, 0);
+    frames++;
+    const blank = isBlank();
+    if (blank !== lastBlank) { lastBlank = blank; showMsg(blank ? t("Display aus – eine Taste (z. B. Tab) weckt es", "Display off – any key (e.g. Tab) wakes it") : ""); }
+  }
+}
+
+async function streamLoop(ctl) {
+  let delay = 500;
+  while (!ctl.signal.aborted) {
+    if (!token) { setStatus(false, t("kein Token", "no token")); showMsg(t("Token fehlt – oben rechts ⚙", "Token missing – top right ⚙")); return; }
+    try {
+      await runStream(ctl);
+    } catch (e) {
+      if (ctl.signal.aborted) return;
+      setStatus(false, e.message === "Failed to fetch" ? t("nicht erreichbar", "not reachable") : e.message);
+      if (e.status === 401) { showMsg(t("Token falsch – oben rechts ⚙", "Wrong token – top right ⚙")); return; }
+    }
+    await new Promise(r => setTimeout(r, delay));
+    delay = Math.min(5000, delay * 2);
+  }
+}
+function restartStream() {
+  if (streamCtl) streamCtl.abort();
+  streamCtl = new AbortController(); showMsg("");
+  streamLoop(streamCtl);
+}
+setInterval(() => { if ($("#status").classList.contains("ok")) $("#stText").textContent = t("verbunden · " + frames + " Bilder/s", "connected · " + frames + " fps"); frames = 0; }, 1000);
+fitCanvas(); restartStream();
+
+$("#shot").onclick = () => {
+  const c = document.createElement("canvas"); c.width = fw * 4; c.height = fh * 4;
+  const x = c.getContext("2d"); x.imageSmoothingEnabled = false; x.drawImage(cv, 0, 0, c.width, c.height);
+  c.toBlob(b => {
+    const a = document.createElement("a"); a.href = URL.createObjectURL(b);
+    a.download = "cardputer_" + new Date().toISOString().replace(/[:T]/g, "-").slice(0, 19) + ".png"; a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+  });
+};
+
+// ---------- Keys ----------------------------------------------------------
+// Linux key codes; events go through a queue so press/release arrive in order.
+const K = { ESC:1, BACKSPACE:14, TAB:15, ENTER:28, LCTRL:29, LSHIFT:42, LALT:56, SPACE:57, HOME:102, UP:103, PGUP:104, LEFT:105, RIGHT:106, END:107, DOWN:108, PGDN:109, DEL:111 };
+let q = Promise.resolve();
+const send = obj => { q = q.then(() => post("/api/key", obj)).catch(e => toast(t("Taste: ", "Key: ") + e.message)); return q; };
+const held = new Map();              // id -> Linux code
+function press(id, code) { if (held.has(id)) return; held.set(id, code); send({ code, value: 1 }); }
+function release(id) { const c = held.get(id); if (c === undefined) return; held.delete(id); send({ code: c, value: 0 }); }
+function releaseAll() { for (const id of [...held.keys()]) release(id); }
+
+const CODEMAP = {
+  Escape: K.ESC, Backspace: K.BACKSPACE, Tab: K.TAB, Enter: K.ENTER, NumpadEnter: K.ENTER,
+  ControlLeft: K.LCTRL, ControlRight: K.LCTRL, AltLeft: K.LALT,
+  ArrowUp: K.UP, ArrowDown: K.DOWN, ArrowLeft: K.LEFT, ArrowRight: K.RIGHT,
+  Home: K.HOME, End: K.END, PageUp: K.PGUP, PageDown: K.PGDN, Delete: K.DEL, Space: K.SPACE,
+};
+for (let i = 0; i < 10; i++) CODEMAP["F" + (i + 1)] = 59 + i;
+CODEMAP.F11 = 87; CODEMAP.F12 = 88;
+
+const wrap = $("#screenWrap");
+wrap.addEventListener("keydown", e => {
+  if (e.isComposing) return;
+  const code = CODEMAP[e.code];
+  if (code !== undefined) {
+    e.preventDefault();
+    if (!e.repeat) press("kb:" + e.code, code);
+  } else if (e.key.length === 1) {   // printable character (the PC keyboard layout applies)
+    e.preventDefault();
+    send({ char: e.key, mods: [] });   // Ctrl/Alt may already be held
+  }
+});
+wrap.addEventListener("keyup", e => { if (CODEMAP[e.code] !== undefined) { e.preventDefault(); release("kb:" + e.code); } });
+wrap.addEventListener("blur", releaseAll);
+window.addEventListener("blur", releaseAll);
+cv.addEventListener("mousedown", () => setTimeout(() => wrap.focus()));
+
+// key bar
+const latched = new Set();
+function latchBtn(label, code) {
+  const b = document.createElement("button"); b.className = "k"; b.textContent = label;
+  b.onclick = () => { if (latched.has(code)) latched.delete(code); else latched.add(code); b.classList.toggle("latched", latched.has(code)); };
+  b.dataset.latch = code; return b;
+}
+function holdBtn(label, code) {
+  const b = document.createElement("button"); b.className = "k"; b.textContent = label;
+  const id = "btn:" + label;
+  b.addEventListener("pointerdown", e => {
+    e.preventDefault(); b.setPointerCapture(e.pointerId); b.classList.add("down");
+    b._mods = [...latched];
+    b._mods.forEach(m => send({ code: m, value: 1 }));
+    press(id, code);
+  });
+  const up = () => {
+    if (!b.classList.contains("down")) return;
+    b.classList.remove("down"); release(id);
+    (b._mods || []).forEach(m => send({ code: m, value: 0 }));
+    if (b._mods && b._mods.length) { latched.clear(); document.querySelectorAll("[data-latch]").forEach(x => x.classList.remove("latched")); }
+  };
+  b.addEventListener("pointerup", up); b.addEventListener("pointercancel", up); b.addEventListener("lostpointercapture", up);
+  return b;
+}
+const kb = $("#keybar");
+[["Esc", K.ESC], ["Tab", K.TAB]].forEach(([l, c]) => kb.append(holdBtn(l, c)));
+kb.append(latchBtn("Shift", K.LSHIFT), latchBtn(t("Strg", "Ctrl"), K.LCTRL), latchBtn("Alt", K.LALT));
+[["←", K.LEFT], ["↑", K.UP], ["↓", K.DOWN], ["→", K.RIGHT], ["⌫", K.BACKSPACE], [t("Entf", "Del"), K.DEL], ["Enter", K.ENTER],
+ [t("Pos1", "Home"), K.HOME], [t("Ende", "End"), K.END], [t("Bild↑", "PgUp"), K.PGUP], [t("Bild↓", "PgDn"), K.PGDN]].forEach(([l, c]) => kb.append(holdBtn(l, c)));
+
+// send text
+async function sendText() {
+  const txt = $("#txt").value;
+  if (!txt && !$("#txtEnter").checked) return;
+  try {
+    await q;
+    const r = txt ? await post("/api/text", { text: txt }) : { skipped: 0 };
+    if ($("#txtEnter").checked) await send({ code: K.ENTER, mods: [] });
+    $("#txt").value = "";
+    if (r.skipped) toast(r.skipped + t(" Zeichen nicht tippbar (z. B. Umlaute) – übersprungen", " characters cannot be typed (e.g. umlauts) – skipped"));
+  } catch (e) { toast("Text: " + e.message); }
+}
+$("#txtSend").onclick = sendText;
+$("#txt").addEventListener("keydown", e => { if (e.key === "Enter") { e.preventDefault(); sendText(); } });
+
+// ---------- Files --------------------------------------------------------
+const files = { path: "~", loaded: false };
+const fmtSize = n => n < 1024 ? n + " B" : n < 1048576 ? (n / 1024).toFixed(1) + " KB" : n < 1073741824 ? (n / 1048576).toFixed(1) + " MB" : (n / 1073741824).toFixed(2) + " GB";
+const fmtDate = s => new Date(s * 1000).toLocaleString(LANG === "de" ? "de-DE" : "en-GB", { dateStyle: "short", timeStyle: "short" });
+const join = (a, b) => a.endsWith("/") ? a + b : a + "/" + b;
+const parent = p => p === "/" ? "/" : (p.replace(/\/[^/]*$/, "") || "/");
+
+files.load = async function (path) {
+  try {
+    const j = await (await api("/api/ls?path=" + encodeURIComponent(path))).json();
+    files.path = j.path; files.entries = j.entries; files.loaded = true;
+    $("#path").textContent = j.path;
+    const tbl = $("#list"); tbl.innerHTML = "";
+    for (const e of j.entries) {
+      const tr = tbl.insertRow();
+      const n = tr.insertCell(); n.className = "n"; n.textContent = (e.dir ? "📁 " : "📄 ") + e.name + (e.link ? " ↪" : "");
+      n.onclick = () => e.dir ? files.load(join(j.path, e.name)) : files.download(e);
+      const s = tr.insertCell(); s.className = "s"; s.textContent = e.dir ? "" : fmtSize(e.size);
+      const d = tr.insertCell(); d.className = "d"; d.textContent = e.mtime ? fmtDate(e.mtime) : "";
+      const a = tr.insertCell(); a.className = "a row";
+      const mk = (l, f) => { const b = document.createElement("button"); b.textContent = l; b.onclick = f; a.append(b, " "); };
+      if (!e.dir) mk("⬇", () => files.download(e));
+      mk(t("Umbenennen", "Rename"), () => files.rename(e));
+      mk(t("Löschen", "Delete"), () => files.remove(e));
+    }
+    if (!j.entries.length) tbl.insertRow().insertCell().textContent = t("(leer)", "(empty)");
+  } catch (e) { toast(t("Ordner: ", "Folder: ") + e.message); }
+};
+files.download = e => {
+  const a = document.createElement("a");
+  a.href = "/api/get?path=" + encodeURIComponent(join(files.path, e.name)) + "&t=" + encodeURIComponent(token) + "&lang=" + LANG;
+  a.download = e.name; a.click();
+};
+files.rename = async e => {
+  const n = await ask(t("Neuer Name für „" + e.name + "“", "New name for “" + e.name + "”"), e.name);
+  if (!n || n === e.name) return;
+  try { await post("/api/mv", { from: join(files.path, e.name), to: join(files.path, n) }); files.load(files.path); }
+  catch (x) { toast(x.message); }
+};
+files.remove = async e => {
+  if (!await ask(t("„" + e.name + "“" + (e.dir ? " mit allem Inhalt" : "") + " löschen?", "Delete “" + e.name + "”" + (e.dir ? " with all its contents" : "") + "?"), "", false)) return;
+  try { await post("/api/rm", { path: join(files.path, e.name) }); files.load(files.path); }
+  catch (x) { toast(x.message); }
+};
+function uniqueName(name) {
+  const taken = new Set((files.entries || []).map(e => e.name));
+  if (!taken.has(name)) return name;
+  const dot = name.lastIndexOf("."), base = dot > 0 ? name.slice(0, dot) : name, ext = dot > 0 ? name.slice(dot) : "";
+  for (let i = 1; ; i++) { const n = `${base} (${i})${ext}`; if (!taken.has(n)) return n; }
+}
+files.upload = async list => {
+  const arr = [...list]; let ok = 0;
+  for (const [i, f] of arr.entries()) {
+    const name = uniqueName(f.name);
+    $("#prog").textContent = t("Lade hoch", "Uploading") + ` (${i + 1}/${arr.length}): ${name} – ${fmtSize(f.size)}`;
+    try {
+      await api("/api/put?path=" + encodeURIComponent(join(files.path, name)), { method: "PUT", body: f });
+      (files.entries = files.entries || []).push({ name }); ok++;
+    } catch (e) { toast(name + ": " + e.message, 4000); }
+  }
+  $("#prog").textContent = ""; toast(t(ok + " von " + arr.length + " Datei(en) hochgeladen", ok + " of " + arr.length + " file(s) uploaded"));
+  files.load(files.path);
+};
+$("#fUp").onclick = () => files.load(parent(files.path));
+$("#fHome").onclick = () => files.load("~");
+$("#fReload").onclick = () => files.load(files.path);
+$("#fMkdir").onclick = async () => {
+  const n = await ask(t("Name des neuen Ordners", "Name of the new folder"), "");
+  if (!n) return;
+  try { await post("/api/mkdir", { path: join(files.path, n) }); files.load(files.path); } catch (e) { toast(e.message); }
+};
+$("#fUpload").onclick = () => $("#fInput").click();
+$("#fInput").onchange = () => { if ($("#fInput").files.length) files.upload($("#fInput").files); $("#fInput").value = ""; };
+const drop = $("#drop"), pf = $("#pFiles");
+pf.addEventListener("dragover", e => { e.preventDefault(); drop.classList.add("over"); });
+pf.addEventListener("dragleave", e => { if (!pf.contains(e.relatedTarget)) drop.classList.remove("over"); });
+pf.addEventListener("drop", e => { e.preventDefault(); drop.classList.remove("over"); if (e.dataTransfer.files.length) files.upload(e.dataTransfer.files); });
+
+wrap.focus();
+if (!token) askToken();
+if (new URLSearchParams(location.search).get("tab") === "files") document.querySelector('.tab[data-p="pFiles"]').click();
+</script>
+</body>
+</html>

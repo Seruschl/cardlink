@@ -1,0 +1,26 @@
+# Build output
+build/
+dist/
+*.apk
+*.aab
+*.bin
+*.exe
+__pycache__/
+
+# Android: local paths and signing keys (never commit!)
+android/.gradle/
+android/local.properties
+android/keystore.properties
+*.jks
+*.keystore
+
+# ESP-IDF (Tab5)
+tab5/managed_components/
+tab5/sdkconfig
+tab5/sdkconfig.old
+
+# Private backups (e.g. the Tab5 factory firmware) – must not be published
+tab5-backup/
+
+.vscode/
+.idea/
