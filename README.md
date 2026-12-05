@@ -4,7 +4,7 @@
 
 CardLink mirrors the Cardputer Zero's screen live, forwards your keyboard (including *holding* keys, e.g. "hold Esc to exit"), and lets you move files back and forth. A small Python service runs on the Cardputer; several clients talk to it over your local network.
 
-*Deutsche Kurzfassung: [weiter unten](#deutsch).*
+*Deutsche Fassung: [weiter unten](#deutsch).*
 
 ---
 
@@ -52,7 +52,7 @@ Symbols are sent with the Cardputer's own key codes (read from its keymap), so `
         Android app   PC (Linux/Windows)  Tab5 firmware
 ```
 
-* **Screen:** the helper `cardlink-drm` reads the buffer that is actually on the panel, so apps using KMS/DRM directly are visible too. Without the helper CardLink falls back to `/dev/fb0` (launcher and framebuffer apps only).
+* **Screen:** the helper `cardlink-drm` reads the buffer that is actually on the panel, so apps using KMS/DRM directly are visible too. Without the helper CardLink falls back to the panel framebuffer (launcher and framebuffer apps only).
 * **Keys** are written straight into the Cardputer's keyboard input device. Press and release are sent separately, so holding a key works. A held key is released automatically after 30 s if a client disappears.
 * **Security:** every request needs a token (generated on first start, stored in `~/.config/cardlink/token`). Traffic is plain HTTP – use it in your home network or over a VPN such as Tailscale, not on the open internet.
 
@@ -190,7 +190,7 @@ Requirements: [NSIS 3](https://nsis.sourceforge.io) (`makensis`, available for L
 
 ```sh
 cd pc/windows
-makensis -DVERSION=1.5.0 cardlink-installer.nsi    # -> CardLink-Setup.exe
+makensis -DVERSION=1.6.0 cardlink-installer.nsi    # -> CardLink-Setup.exe
 ```
 
 ---
@@ -272,19 +272,251 @@ CardLink is free software under the **GNU General Public License v3.0** – see 
 <a name="deutsch"></a>
 ## Deutsch
 
-**CardLink** zeigt den Bildschirm des M5Stack Cardputer Zero live auf Android, am PC (Linux, Windows) oder auf einem M5Stack Tab5, leitet die Tastatur weiter (Tasten lassen sich halten, z. B. „Esc halten“) und überträgt Dateien in beide Richtungen.
+**Den M5Stack Cardputer Zero sehen, bedienen und Dateien austauschen – von Android, vom PC (Linux, Windows) oder von einem M5Stack Tab5.**
 
-Ich wollte meinen Cardputer Zero aus der Ferne steuern – das kleine Display groß sehen, auf einer richtigen Tastatur tippen und Dateien ohne SD-Karten-Tausch hin- und herschieben. Gebaut habe ich das Projekt zusammen mit **Claude** (KI-Assistent von Anthropic, über Claude Code): Ich habe beschrieben, was ich möchte, und jeden Schritt auf meinen Geräten getestet; Claude hat den Code geschrieben und Fehler gesucht.
+CardLink zeigt den Bildschirm des Cardputer Zero live, leitet die Tastatur weiter (Tasten lassen sich auch *halten*, z. B. „Esc halten“ zum Verlassen einer App) und überträgt Dateien in beide Richtungen. Auf dem Cardputer läuft ein kleiner Python-Dienst, mit dem sich mehrere Clients über das lokale Netz verbinden.
 
-**Kurzanleitung**
+### Warum es das gibt
 
-1. **Cardputer:** Ordner `server` auf den Cardputer kopieren, dort `sh install.sh` ausführen. Das Skript zeigt Adresse und Token an. Optional `sudo sh install-drm.sh`, damit auch Spiele/Apps mit KMS/DRM im Bild erscheinen.
-2. **Android:** APK aus den Releases installieren, Adresse, Port `8822` und Token eintragen.
-3. **PC:** Windows: `CardLink-Setup.exe` aus den Releases installieren (mehrere Adressen mit Leerzeichen getrennt möglich, Startmenü → „CardLink – Adresse ändern“); Linux: `sh pc/linux/install-cardlink.sh` (mehrere Adressen möglich, der Starter öffnet die erste, die antwortet; Rechtsklick auf den Menüeintrag → „Adresse ändern…“). CardLink öffnet sich dann als eigenes Fenster (Edge bzw. Chrome muss installiert sein).
-4. **Tab5:** Firmware flashen (vorher Werks-Firmware sichern, siehe oben; Chip-Revision beachten), WLAN wählen, Adresse und Token eingeben. Mit Tab5 Keyboard: Querformat, **Sym + Esc** = Menü. Ohne Tastatur: Hochformat mit Bildschirmtastatur. An-Knopf kurz = Bild aus/an.
+Ich wollte meinen Cardputer Zero aus der Ferne steuern: den winzigen 320×170-Bildschirm groß sehen, auf einer richtigen Tastatur tippen und Dateien rüberschieben, ohne die SD-Karte herauszunehmen. CardLink begann als Android-App für mein Tablet. Dazu kamen eine PC-Version für Linux und Windows (mit Installer) und eine Firmware für den M5Stack Tab5 mit seiner Tastatur.
 
-Alle Oberflächen gibt es auf Deutsch und Englisch (Android: Einstellungen, PC: Knopf „DE/EN“, Tab5: Menü).
+Das ganze Projekt ist zusammen mit **[Claude](https://claude.ai)** entstanden (KI-Assistent von Anthropic, über Claude Code). Ich habe beschrieben, was ich möchte, und jeden Schritt auf meinen eigenen Geräten getestet. Claude hat den Code geschrieben und Fehler gesucht, von der DRM-Bildschirmaufnahme auf dem Cardputer bis zur Tab5-Firmware.
 
-Nur im Heimnetz oder über ein VPN (z. B. Tailscale) verwenden – die Verbindung ist per Token geschützt, aber nicht verschlüsselt.
+### Funktionen
 
-**Ressourcen:** zusammen etwa 30 MB Arbeitsspeicher; beim Streamen rund 1–2 % der CPU, ohne Zuschauer praktisch nichts (Details im Abschnitt „Resource usage“).
+| | Android-App | PC (Linux / Windows) | M5Stack Tab5 |
+|---|:---:|:---:|:---:|
+| Live-Bild (~15 fps, pixelgenaue Skalierung) | ✅ | ✅ | ✅ (4× quer / 2× hoch) |
+| Zeigt auch Apps mit KMS/DRM (z. B. SDL-Spiele) | ✅ | ✅ | ✅ |
+| Tastatur, Tasten lassen sich **halten** | ✅ Hardware + Bildschirm | ✅ | ✅ Tab5 Keyboard + Bildschirm |
+| Ganze Texte tippen | ✅ | ✅ | – |
+| Dateimanager: hochladen, herunterladen, umbenennen, löschen | ✅ | ✅ (Drag & Drop) | – |
+| „An Cardputer senden“ aus jeder App | ✅ | – | – |
+| Bildschirmfoto | ✅ | ✅ | – |
+| Deutsch / Englisch | ✅ | ✅ | ✅ |
+
+Sonderzeichen werden mit den Tastencodes des Cardputers selbst gesendet (aus seiner Tastaturbelegung gelesen). `! @ # - + = ; : …` kommen deshalb genau so an, als wären sie am Gerät getippt.
+
+### So funktioniert es
+
+```
+┌──────────────── Cardputer Zero (Linux) ────────────────┐
+│                                                        │
+│  cardlink-drm  (root, abgeschottet, optional)          │
+│    liest das angezeigte Bild über DRM/KMS              │
+│        │ Unix-Socket /run/cardlink/drm.sock            │
+│        ▼                                               │
+│  cardlink.py  (Benutzerdienst, Port 8822)              │
+│    • Bildstrom (nur geänderte Zeilen, zlib)            │
+│    • Tasten in die eingebaute Tastatur einspeisen      │
+│    • Dateizugriff im Home-Verzeichnis                  │
+│    • liefert die PC-Oberfläche unter /                 │
+└──────────────▲───────────────▲──────────────▲──────────┘
+               │ HTTP + Token  │              │
+        Android-App   PC (Linux/Windows)  Tab5-Firmware
+```
+
+* **Bild:** Der Helfer `cardlink-drm` liest den Puffer, der tatsächlich auf dem Display ist. Dadurch sind auch Apps sichtbar, die direkt KMS/DRM benutzen. Ohne den Helfer nimmt CardLink den Framebuffer des Displays (nur Launcher und Framebuffer-Apps).
+* **Tasten** werden direkt in das Tastatur-Eingabegerät des Cardputers geschrieben. Drücken und Loslassen werden getrennt gesendet, deshalb funktioniert das Halten. Verschwindet ein Client, wird eine gehaltene Taste nach 30 s automatisch losgelassen.
+* **Sicherheit:** Jede Anfrage braucht ein Token (beim ersten Start erzeugt, gespeichert in `~/.config/cardlink/token`). Die Verbindung ist unverschlüsseltes HTTP. Nur im Heimnetz oder über ein VPN wie Tailscale verwenden, nicht im offenen Internet.
+
+### 1. Dienst auf dem Cardputer Zero installieren
+
+Voraussetzungen: das Linux-Image des Cardputer Zero mit Python 3 (nur Standardbibliothek), dein Benutzer in den Gruppen `video` und `input` (beim Standardbenutzer ist das schon so).
+
+Entweder `CardLink-Server-<Version>.tar.gz` aus den [Releases](../../releases) laden oder den Ordner `server` aus diesem Repository nehmen:
+
+```sh
+# am PC – Release-Archiv …
+scp CardLink-Server-<Version>.tar.gz cardputer:
+ssh cardputer 'tar xzf CardLink-Server-*.tar.gz && mv cardlink-server-* cardlink-server'
+# … oder aus einem Klon dieses Repositorys
+scp -r server cardputer:cardlink-server
+# auf dem Cardputer
+cd ~/cardlink-server
+sh install.sh
+```
+
+`install.sh` kopiert den Dienst nach `~/.local/lib/cardlink`, startet ihn als systemd-Benutzerdienst und zeigt die **Adresse** und das **Token** an, die du in den Clients brauchst.
+
+**Optional, empfohlen:** Damit auch Apps mit KMS/DRM (viele SDL2-Spiele) im Bild erscheinen, den kleinen Root-Helfer installieren:
+
+```sh
+sudo sh install-drm.sh
+```
+
+Er läuft von systemd abgeschottet (nur die DRM-Geräte, kein Netzwerk, nur `CAP_SYS_ADMIN`) und gibt die DRM-Master-Rolle sofort wieder ab, damit andere Apps das Display weiterhin übernehmen können. Entfernen mit `sudo systemctl disable --now cardlink-drm && sudo rm /etc/systemd/system/cardlink-drm.service && sudo rm -r /usr/local/lib/cardlink`.
+
+Nützliche Befehle auf dem Cardputer:
+
+```sh
+cat ~/.config/cardlink/token                      # Token anzeigen
+systemctl --user status cardlink                   # Status
+rm ~/.config/cardlink/token && systemctl --user restart cardlink   # neues Token
+```
+
+Von Android geteilte Dateien landen in `~/Tablet`.
+
+### 2. Clients
+
+#### Android (10 oder neuer)
+
+Die APK aus den [Releases](../../releases) installieren oder selbst bauen (siehe unten). Beim ersten Start Adresse, Port (`8822`) und Token eintragen.
+
+* **Reiter Bildschirm:** Auf das Bild tippen öffnet die Bildschirmtastatur, oder eine Hardware-Tastatur benutzen. Die Tastenleiste hält eine Taste, solange der Finger darauf liegt. Shift/Strg/Alt rasten für die nächste Taste ein.
+* **Reiter Dateien:** durchsuchen, herunterladen nach `Download/Cardputer`, hochladen, lange drücken zum Umbenennen/Löschen.
+* **Teilen-Menü:** „An Cardputer senden“ in jeder App.
+* **Einstellungen:** Verbindung, weiche Skalierung, Sprache (automatisch / Deutsch / English).
+
+#### PC (Linux / Windows)
+
+Die PC-Version ist ein App-Fenster mit Bild, Tastenleiste und Dateimanager. Sie wird vom Cardputer selbst ausgeliefert, es gibt also nichts zu bauen. Man installiert nur einen Starter:
+
+* **Windows:** **`CardLink-Setup.exe`** aus den [Releases](../../releases) ausführen (keine Adminrechte nötig; fragt nach Adresse(n) und Token; deinstallieren über *Einstellungen → Apps*). Mehrere Adressen lassen sich mit Leerzeichen getrennt eintragen. Die Verknüpfung öffnet eine kleine Startseite, die den ersten Cardputer öffnet, der antwortet. Startmenü → *CardLink – Adresse ändern* bearbeitet die Liste. Windows SmartScreen kann warnen, weil der Installer nicht signiert ist: *Weitere Informationen → Trotzdem ausführen*. Alternativ `pc/windows/Install-CardLink.cmd` doppelklicken.
+* **Linux:** `sh pc/linux/install-cardlink.sh` fügt „CardLink“ ins Anwendungsmenü ein. Mehrere Adressen lassen sich speichern (z. B. `sh pc/linux/install-cardlink.sh "192.168.1.50 192.168.1.51" TOKEN` für verschiedene SD-Karten oder Systeme). Der Starter öffnet die erste, die antwortet. Rechtsklick auf den Menüeintrag → *Adresse ändern…* fügt eine hinzu, ändert oder entfernt sie (`-Adresse` entfernt). Die Einstellungen liegen in `~/.config/cardlink-pc/config`.
+
+Der Starter öffnet CardLink in einem eigenen Fenster mit Edge oder Chrome (Linux: Chrome, Chromium, Brave oder Edge), einer davon muss installiert sein.
+
+* Ins Bild klicken und tippen – Sondertasten lassen sich halten.
+* Dateien zum Hochladen auf den Reiter *Dateien* ziehen.
+* „DE/EN“ oben rechts wechselt die Sprache, das Zahnrad ändert das Token.
+
+#### M5Stack Tab5
+
+Firmware für den [M5Stack Tab5](https://docs.m5stack.com/en/core/Tab5) (ESP32-P4), optional mit dem [Tab5 Keyboard](https://docs.m5stack.com/en/tab5/Tab5_Keyboard).
+
+* **Mit Tab5 Keyboard:** Querformat, das Cardputer-Bild füllt das Display (4×). Alles wird über die Tastatur bedient:
+  * Tasten lassen sich halten; **Aa / Ctrl / Alt / Sym** wirken, solange sie gehalten werden, oder rasten nach kurzem Tippen für die nächste Taste ein
+  * **Sym + 1…0** = F1–F10, **Sym + Pfeile** = Bild auf / Bild ab / Pos1 / Ende, **Sym + BS** = Entf
+  * **Sym + Esc** öffnet das Menü (WLAN, Verbindung, um 180° drehen, Sprache)
+  * LEDs der Tastatur: grün verbunden, gelb verbindet, rot Fehler, blau kein WLAN
+* **Ohne Tastatur:** Hochformat mit Bildschirmtastatur; oben rechts auf *Menü* tippen.
+* Ein- oder Ausstecken der Tastatur schaltet das Layout automatisch um.
+* **An-Knopf:** Kurz drücken schaltet Bild, Tastatur-LEDs und WLAN aus, der nächste Druck wieder an. (Der Knopf startet die Platine tatsächlich neu – die Firmware merkt sich den Zustand im RTC.) Doppelt drücken schaltet den Tab5 ganz aus.
+
+Beim ersten Start das WLAN wählen, dann Passwort, Adresse und Token eingeben.
+
+> ⚠️ Flashen ersetzt die Werks-Firmware des Tab5. Vorher sichern:
+> `esptool.py --chip esp32p4 -p /dev/ttyACM0 read_flash 0 0x1000000 tab5-factory.bin`
+> (zurückspielen mit `write_flash 0 tab5-factory.bin` oder mit M5Burner).
+
+Ein Release-Image flashen mit
+`esptool.py --chip esp32p4 -p /dev/ttyACM0 write_flash 0 CardLink-Tab5-<Version>.bin` oder selbst bauen (unten). Auf die Chip-Revision achten (siehe unten).
+
+### 3. Aus dem Quellcode bauen
+
+#### Android-App
+
+Voraussetzungen: JDK 17, Android SDK (API 35).
+
+```sh
+cd android
+echo "sdk.dir=$HOME/Android/Sdk" > local.properties   # Pfad zu deinem SDK
+./gradlew assembleRelease
+# -> app/build/outputs/apk/release/app-release.apk
+```
+
+Ohne weitere Einrichtung wird die APK mit deinem lokalen Debug-Schlüssel signiert, das reicht zum Installieren von Hand. Für einen eigenen Release-Schlüssel `android/keystore.properties` anlegen (niemals committen):
+
+```properties
+storeFile=/pfad/zu/release.jks
+storePassword=...
+keyAlias=cardlink
+keyPassword=...
+```
+
+Updates müssen immer mit demselben Schlüssel signiert sein wie die installierte App.
+
+#### Tab5-Firmware
+
+Voraussetzungen: [ESP-IDF 5.5](https://docs.espressif.com/projects/esp-idf/en/stable/esp32p4/get-started/) mit dem Ziel `esp32p4`. Die Komponenten (M5Unified, M5GFX, esp_hosted, esp_wifi_remote) werden automatisch geladen; `dependencies.lock` legt die getesteten Versionen fest.
+
+```sh
+cd tab5
+. $IDF_PATH/export.sh
+idf.py set-target esp32p4      # nur einmal
+./flash.sh                      # bauen, flashen, seriellen Monitor öffnen
+```
+
+**Chip-Revision:** Die Standardkonfiguration ist für ESP32-P4 **Revision v1.x** (die hat mein Tab5 – neuere Geräte können v3.x haben). Prüfen mit `esptool.py --chip esp32p4 chip_id`. Für einen **v3.x**-Chip die beiden Zeilen `CONFIG_ESP32P4_SELECTS_REV_LESS_V3` / `CONFIG_ESP32P4_REV_MIN_100` aus `sdkconfig.defaults` entfernen, `sdkconfig` löschen und neu bauen. Eine für die falsche Revision gebaute Firmware startet nicht.
+
+Das WLAN läuft über den eingebauten ESP32-C6 per ESP-Hosted (SDIO, Pin-Vorgabe `ESP32P4_TAB5_C6_BOARD`). Das Tab5 Keyboard wird über I²C gelesen (Adresse `0x6D`, SDA G0, SCL G1).
+
+#### Windows-Installer
+
+Voraussetzungen: [NSIS 3](https://nsis.sourceforge.io) (`makensis`, für Linux und Windows erhältlich).
+
+```sh
+cd pc/windows
+makensis -DVERSION=1.6.0 cardlink-installer.nsi    # -> CardLink-Setup.exe
+```
+
+### HTTP-API
+
+Alle Anfragen brauchen den Header `X-Token: <Token>` (oder `?t=<Token>`). Fehlermeldungen richten sich nach `Accept-Language` / `?lang=` (Deutsch oder Englisch).
+
+| Methode | Pfad | |
+|---|---|---|
+| GET | `/` | PC-Oberfläche (HTML, ohne Token) |
+| GET | `/api/info` | Name, Version, Auflösung, Home, Eingangsordner, Bildquelle |
+| GET | `/api/stream?fps=15` | Pakete: 12-Byte-Kopf `>HHHHI` (y, Zeilen, Breite, Höhe, Länge) + zlib(RGB565-Zeilen); Zeilen = 0 ist ein Lebenszeichen (alle 2 s) |
+| POST | `/api/key` | `{"code": 28, "mods": [42]}` tippen · `{"char": "!", "mods": []}` · `{"code": 1, "value": 1}` / `"value": 0` drücken / loslassen |
+| POST | `/api/text` | `{"text": "..."}` – Zeichen, die der Cardputer nicht tippen kann (z. B. Umlaute), werden übersprungen |
+| GET | `/api/ls?path=` · `/api/get?path=` | Ordner auflisten · Datei herunterladen |
+| PUT | `/api/put?path=[&overwrite=1]` | hochladen (wird als `.cardlink-part` geschrieben, dann umbenannt) |
+| POST | `/api/mkdir` · `/api/rm` · `/api/mv` | `{"path"}` · `{"path"}` · `{"from", "to"}` |
+
+Tastencodes sind Linux-Input-Event-Codes (`linux/input-event-codes.h`).
+
+### Ressourcenbedarf
+
+Gemessen auf einem Cardputer Zero (4 Kerne, 446 MB RAM, Debian) mit Server 1.5.1, während zwei Clients das Bild empfingen:
+
+| | Dienst `cardlink` | Helfer `cardlink-drm` |
+|---|---|---|
+| Arbeitsspeicher (RSS) | ~14–18 MB | ~9–13 MB |
+| CPU beim Streamen | ~2 % eines Kerns | ~3–5 % eines Kerns |
+| CPU ohne verbundenen Client | ~0 | ~0 |
+
+* Zusammen etwa **30 MB Arbeitsspeicher** – das ist der eigentliche Preis, wenn CardLink dauerhaft läuft.
+* Solange jemand zuschaut, rund 1–2 % der gesamten CPU. Ohne Zuschauer hält der Aufnahme-Thread komplett an, der Server wartet nur auf Verbindungen.
+* Netz: Gesendet werden nur geänderte Zeilenbänder, zlib-komprimiert – bei ruhigem Bild fast nichts, bei Spielen oder Scrollen mehr. Die Bildrate lässt sich mit `fps` senken.
+
+### Getestet mit
+
+Getestet ist nur, was hier steht – andere Konstellationen können funktionieren, wurden aber nicht ausprobiert:
+
+* **Cardputer Zero** mit dem Standard-Linux-Image (Dienst, DRM-Helfer, Sonderzeichen über die Tastaturbelegung des Geräts), mit Kali Linux (Display-Framebuffer wird automatisch erkannt) und mit Gh0st OS
+* **Android-Tablet** (echtes Gerät) und der Android-15-Emulator
+* **PC:** Linux mit dem Menüeintrag (Google Chrome), auch mit mehreren Adressen; Windows mit dem grafischen Installer `CardLink-Setup.exe` 1.5 und dem PowerShell-Starter (`Install-CardLink.cmd`). Die Startseite mit mehreren Adressen aus Installer 1.6 wurde in Chrome getestet, noch nicht auf einem Windows-PC.
+* **M5Stack Tab5** mit ESP32-P4 Chip-Revision v1.0, GT911-Touch, mit und ohne Tab5 Keyboard
+
+Noch nicht getestet: macOS, Tab5-Geräte mit Chip-Revision v3.x.
+
+### Aufbau des Projekts
+
+```
+server/     cardlink.py (Dienst), cardlink-web.html (PC-Oberfläche), cardlink-drm.py (DRM-Helfer), Installationsskripte
+android/    Android-App (Kotlin, ohne externe Bibliotheken)
+tab5/       Tab5-Firmware (ESP-IDF, C++)
+pc/linux/   Installer für den Menüeintrag
+pc/windows/ Windows-Installer (NSIS) und PowerShell-Alternative
+```
+
+### Einschränkungen
+
+* Kein Ton.
+* Keine Verschlüsselung (HTTP) – nur im Heimnetz oder VPN verwenden.
+* Umlaute und andere Nicht-ASCII-Zeichen lassen sich nicht tippen (die Cardputer-Tastatur hat diese Tasten nicht).
+* Die Tab5-Firmware kann noch keine Dateien übertragen.
+
+### Danksagung
+
+* [M5Unified](https://github.com/m5stack/M5Unified) / [M5GFX](https://github.com/m5stack/M5GFX) (MIT) – Display, Touch und Stromversorgung auf dem Tab5
+* [ESP-IDF](https://github.com/espressif/esp-idf) und [ESP-Hosted](https://github.com/espressif/esp-hosted-mcu) (Apache-2.0) – WLAN über den ESP32-C6
+* Das Registerprotokoll des Tab5 Keyboard folgt M5Stacks [Tab5-Keyboard-Demo](https://github.com/m5stack/M5Tab5-Keyboard-UserDemo)
+* Geschrieben mit [Claude](https://claude.ai) von Anthropic
+
+### Lizenz
+
+CardLink ist freie Software unter der **GNU General Public License v3.0** – siehe [LICENSE](LICENSE).
