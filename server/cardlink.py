@@ -2,7 +2,7 @@
 """CardLink – companion service for the M5Stack Cardputer Zero.
 
 Provides over HTTP:
-  * live image of the LCD (via the cardlink-drm helper or /dev/fb0, RGB565) as a stream of changed row bands
+  * live image of the LCD (via the cardlink-drm helper or the panel framebuffer, RGB565) as a stream of changed row bands
   * key and text input (injected into the built-in keyboard)
   * file access (list, download, upload, folders, rename, delete)
   * browser interface at / (cardlink-web.html, served without token)
@@ -24,9 +24,28 @@ import urllib.parse
 import zlib
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
-VERSION = "1.5.0"
+VERSION = "1.5.2"
 PORT = int(os.environ.get("CARDLINK_PORT", "8822"))
-FB_DEV = os.environ.get("CARDLINK_FB", "/dev/fb0")
+def find_panel_fb():
+    """Framebuffer of the built-in LCD: its number differs between images (fb0 on the
+    stock image, fb1 on Kali), so look for the MIPI-DBI panel driver first."""
+    try:
+        for name in sorted(os.listdir("/sys/class/graphics")):
+            try:
+                with open(f"/sys/class/graphics/{name}/name") as f:
+                    if "mipi-dbi" in f.read() and os.path.exists("/dev/" + name):
+                        return "/dev/" + name
+            except OSError:
+                pass
+    except OSError:
+        pass
+    for dev in ("/dev/fb_lcd", "/dev/fb0", "/dev/fb1"):
+        if os.path.exists(dev):
+            return dev
+    return "/dev/fb0"
+
+
+FB_DEV = os.environ.get("CARDLINK_FB") or find_panel_fb()
 DRM_SOCK = os.environ.get("CARDLINK_DRM_SOCK", "/run/cardlink/drm.sock")
 KBD_DEV = os.environ.get("CARDLINK_KBD", "/dev/input/by-path/platform-3f804000.i2c-event")
 W, H, BPP = 320, 170, 2
@@ -244,6 +263,25 @@ def _emit(fd, typ, code, val):
     os.write(fd, struct.pack(EVENT_FMT, 0, 0, typ, code, val))
 
 
+# Time of the last remote key, for launchers that toggle CardLink with an app
+# (Gh0st): an Enter sent through CardLink must not switch CardLink itself off.
+REMOTE_KEY_FILE = os.path.join(os.environ.get("XDG_RUNTIME_DIR") or "/tmp", "cardlink-remote-key")
+_remote_key_mark = 0.0
+
+
+def mark_remote_key():
+    global _remote_key_mark
+    now = time.monotonic()
+    if now - _remote_key_mark < 0.3:
+        return
+    _remote_key_mark = now
+    try:
+        with open(REMOTE_KEY_FILE, "w") as f:
+            f.write(str(time.time()))
+    except OSError:
+        pass
+
+
 def key_events(seq):
     """seq: list of (code, value) or ('sleep', s)."""
     global _kbd_fd
@@ -256,6 +294,7 @@ def key_events(seq):
                 continue
             _emit(_kbd_fd, EV_KEY, code, val)
             _emit(_kbd_fd, EV_SYN, 0, 0)
+    mark_remote_key()
 
 
 # Held keys (value 1 without value 0) – safety net against stuck keys

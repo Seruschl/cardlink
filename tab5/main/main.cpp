@@ -30,7 +30,7 @@
 #include "esp_attr.h"
 
 static const char* TAG = "cardlink";
-static constexpr const char* VERSION = "1.4.0";
+static constexpr const char* VERSION = "1.4.1";
 
 // ---------------------------------------------------------------- Colours
 static uint32_t C_BG, C_PANEL, C_LINE, C_FG, C_DIM, C_ACC, C_BAD, C_OK;
@@ -305,8 +305,10 @@ static void stream_task(void*) {
         }
         net_state = Net::Online;
         backoff = 500;
-        // device name for the status bar (once, own socket)
-        if (!peer_name[0]) {
+        // device name for the status bar: fetched again after every reconnect, because
+        // another system (e.g. a swapped SD card) may answer on the same address
+        {
+            char name[sizeof peer_name] = "";
             int s2 = tcp_connect(c, 3000);
             if (s2 >= 0) {
                 std::string r2 = "GET /api/info HTTP/1.1\r\nHost: " + c.host + "\r\nX-Token: " + c.token +
@@ -318,12 +320,13 @@ static void stream_task(void*) {
                         auto p = body.find("\"name\": \"");
                         if (p != std::string::npos) {
                             auto e = body.find('"', p + 9);
-                            snprintf(peer_name, sizeof peer_name, "%s", body.substr(p + 9, e - p - 9).c_str());
+                            snprintf(name, sizeof name, "%s", body.substr(p + 9, e - p - 9).c_str());
                         }
                     }
                 }
                 close(s2);
             }
+            memcpy(peer_name, name, sizeof peer_name);
         }
         uint8_t hdr[12];
         while (gen == cfg_gen && wifi_up) {

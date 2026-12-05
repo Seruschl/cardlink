@@ -8,12 +8,12 @@ RestartSec=3
 Nice=5
 RuntimeDirectory=cardlink
 RuntimeDirectoryMode=0755
-# Sandboxing: only card1, no network, only CAP_SYS_ADMIN (for GETFB2 handles)
+# Sandboxing: only DRM devices (the panel is card0 or card1 depending on the image), no network, only CAP_SYS_ADMIN (for GETFB2 handles)
 CapabilityBoundingSet=CAP_SYS_ADMIN CAP_CHOWN
 AmbientCapabilities=
 NoNewPrivileges=yes
 DevicePolicy=closed
-DeviceAllow=/dev/dri/card1 rw
+DeviceAllow=char-drm rw
 PrivateNetwork=yes
 RestrictAddressFamilies=AF_UNIX
 ProtectSystem=strict

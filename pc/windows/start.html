@@ -1,0 +1,200 @@
+<!DOCTYPE html>
+<!--
+  CardLink start page (Windows): opened by the shortcut in the CardLink app window.
+  It tries the stored addresses and opens the CardLink interface of the first
+  Cardputer that answers. Several addresses can be stored (e.g. one per SD card
+  or operating system); the one that worked last is tried first.
+
+  The shortcut passes the installer's settings once in the URL hash:
+    start.html#hosts=192.168.1.50,192.168.1.51&port=8822&t=TOKEN   (#edit opens the editor)
+  After that the list lives in this window's own browser profile (localStorage).
+
+  SPDX-License-Identifier: GPL-3.0-or-later
+-->
+<html>
+<head>
+<meta charset="utf-8">
+<title>CardLink</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+  :root { color-scheme: dark; }
+  body { margin: 0; min-height: 100vh; display: flex; align-items: center; justify-content: center;
+         background: #0d1117; color: #e6edf3; font: 15px/1.45 "Segoe UI", system-ui, sans-serif; }
+  main { width: min(440px, 92vw); }
+  h1 { font-size: 20px; margin: 0 0 4px; }
+  p { margin: 6px 0; color: #9da7b3; }
+  #status { min-height: 1.5em; color: #e6edf3; }
+  ul { list-style: none; padding: 0; margin: 12px 0; }
+  li { display: flex; align-items: center; gap: 8px; padding: 6px 8px; border: 1px solid #30363d;
+       border-radius: 6px; margin-bottom: 6px; background: #161b22; }
+  li span { flex: 1; font-family: Consolas, monospace; }
+  li .st { flex: 0; white-space: nowrap; font-family: inherit; font-size: 13px; color: #9da7b3; }
+  li .st.ok { color: #3fb950; }
+  input { width: 100%; box-sizing: border-box; padding: 7px 9px; border-radius: 6px; border: 1px solid #30363d;
+          background: #0d1117; color: #e6edf3; font: inherit; }
+  label { display: block; margin: 10px 0 4px; color: #9da7b3; font-size: 13px; }
+  .row { display: flex; gap: 8px; margin-top: 12px; flex-wrap: wrap; }
+  button { padding: 7px 14px; border-radius: 6px; border: 1px solid #30363d; background: #21262d;
+           color: #e6edf3; font: inherit; cursor: pointer; }
+  button.primary { background: #238636; border-color: #2ea043; }
+  button.small { padding: 2px 8px; font-size: 13px; }
+  button:hover { filter: brightness(1.15); }
+  #editor[hidden], #searching[hidden] { display: none; }
+</style>
+</head>
+<body>
+<main>
+  <h1>CardLink</h1>
+  <div id="searching">
+    <p id="status"></p>
+    <div class="row"><button id="btnEdit"></button></div>
+  </div>
+  <div id="editor" hidden>
+    <p id="editHint"></p>
+    <ul id="list"></ul>
+    <label for="newHost" id="lblNew"></label>
+    <input id="newHost" placeholder="192.168.1.50" autocomplete="off">
+    <label for="token" id="lblToken"></label>
+    <input id="token" type="password" autocomplete="off">
+    <div class="row">
+      <button id="btnAdd"></button>
+      <button id="btnRetry" class="primary"></button>
+    </div>
+  </div>
+</main>
+<script>
+"use strict";
+const DE = (navigator.language || "").toLowerCase().startsWith("de");
+const t = (de, en) => (DE ? de : en);
+const KEY = "cardlink-start";
+const $ = id => document.getElementById(id);
+
+// ---- settings ------------------------------------------------------------
+function load() {
+  try { return Object.assign({ hosts: [], port: 8822, token: "" }, JSON.parse(localStorage.getItem(KEY) || "{}")); }
+  catch (e) { return { hosts: [], port: 8822, token: "" }; }
+}
+function save(c) { localStorage.setItem(KEY, JSON.stringify(c)); }
+function norm(h) { return (h || "").trim().replace(/^https?:\/\//i, "").replace(/\/.*$/, ""); }
+
+const cfg = load();
+const hash = new URLSearchParams(location.hash.slice(1));
+let editMode = hash.has("edit");
+// Settings from the installer/shortcut: new addresses are added, the token is taken over.
+if (hash.has("hosts")) {
+  for (const h of hash.get("hosts").split(/[,\s;]+/).map(norm).filter(Boolean))
+    if (!cfg.hosts.includes(h)) cfg.hosts.push(h);
+}
+if (hash.get("port")) cfg.port = parseInt(hash.get("port"), 10) || 8822;
+if (hash.get("t")) cfg.token = hash.get("t");
+save(cfg);
+// Do not keep the token in the address bar / history.
+history.replaceState(null, "", location.pathname + (editMode ? "#edit" : ""));
+
+const baseUrl = h => "http://" + (h.includes(":") ? h : h + ":" + cfg.port) + "/";
+
+// ---- reachability ----------------------------------------------------------
+// The CardLink server sends no CORS headers, so only "does it answer at all" can
+// be checked from here (an opaque response). A wrong token shows up in CardLink.
+async function probe(h, ms = 1500) {
+  const c = new AbortController();
+  const timer = setTimeout(() => c.abort(), ms);
+  try {
+    await fetch(baseUrl(h) + "api/info", { mode: "no-cors", cache: "no-store", signal: c.signal });
+    return true;
+  } catch (e) {
+    return false;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+let cancelled = false;
+async function connect() {
+  showSearching();
+  // The token may stay empty: CardLink then asks for it itself (gear icon).
+  if (!cfg.hosts.length) { showEditor(t("Bitte eine Adresse eintragen.", "Please enter an address.")); return; }
+  $("status").textContent = t("Suche Cardputer …", "Looking for the Cardputer …") + " (" + cfg.hosts.join(", ") + ")";
+  cancelled = false;
+  const results = await Promise.all(cfg.hosts.map(h => probe(h)));
+  if (cancelled) return;
+  const i = results.indexOf(true);
+  if (i < 0) {
+    showEditor(t("Kein Cardputer antwortet. Läuft CardLink dort und ist die Adresse richtig?",
+                 "No Cardputer answers. Is CardLink running there and is the address right?"), results);
+    return;
+  }
+  const h = cfg.hosts[i];
+  cfg.hosts.splice(i, 1);
+  cfg.hosts.unshift(h);          // the working address goes first next time
+  save(cfg);
+  $("status").textContent = t("Verbinde mit ", "Connecting to ") + h + " …";
+  location.replace(baseUrl(h) + (cfg.token ? "#t=" + encodeURIComponent(cfg.token) : ""));
+}
+
+// ---- views -----------------------------------------------------------------
+function showSearching() { $("searching").hidden = false; $("editor").hidden = true; }
+function showEditor(msg, results) {
+  cancelled = true;
+  $("searching").hidden = true;
+  $("editor").hidden = false;
+  $("editHint").textContent = msg || t("Gespeicherte Adressen. Die erste, die antwortet, wird geöffnet.",
+                                       "Stored addresses. The first one that answers is opened.");
+  $("token").value = cfg.token;
+  renderList(results);
+  $("newHost").focus();
+}
+function renderList(results) {
+  const ul = $("list");
+  ul.textContent = "";
+  cfg.hosts.forEach((h, i) => {
+    const li = document.createElement("li");
+    const name = document.createElement("span");
+    name.textContent = h;
+    const st = document.createElement("span");
+    st.className = "st" + (results && results[i] ? " ok" : "");
+    st.textContent = results ? (results[i] ? t("antwortet", "answers") : t("keine Antwort", "no answer")) : "";
+    const up = document.createElement("button");
+    up.className = "small"; up.textContent = "▲"; up.title = t("Nach oben", "Move up");
+    up.disabled = i === 0;
+    up.onclick = () => { cfg.hosts.splice(i - 1, 0, cfg.hosts.splice(i, 1)[0]); save(cfg); renderList(); };
+    const del = document.createElement("button");
+    del.className = "small"; del.textContent = "✕"; del.title = t("Entfernen", "Remove");
+    del.onclick = () => { cfg.hosts.splice(i, 1); save(cfg); renderList(); };
+    li.append(name, st, up, del);
+    ul.append(li);
+  });
+  if (!cfg.hosts.length) {
+    const li = document.createElement("li");
+    li.textContent = t("Noch keine Adresse gespeichert.", "No address stored yet.");
+    ul.append(li);
+  }
+}
+function addHost() {
+  const h = norm($("newHost").value);
+  if (h && !cfg.hosts.includes(h)) { cfg.hosts.unshift(h); save(cfg); }
+  $("newHost").value = "";
+  renderList();
+}
+
+// ---- texts and buttons -----------------------------------------------------
+$("btnEdit").textContent = t("Adressen bearbeiten", "Edit addresses");
+$("lblNew").textContent = t("Neue Adresse (IP oder Name, optional :Port)", "New address (IP or name, optionally :port)");
+$("lblToken").textContent = t("Token (auf dem Cardputer: cat ~/.config/cardlink/token)", "Token (on the Cardputer: cat ~/.config/cardlink/token)");
+$("btnAdd").textContent = t("Hinzufügen", "Add");
+$("btnRetry").textContent = t("Verbinden", "Connect");
+$("btnEdit").onclick = () => showEditor();
+$("btnAdd").onclick = addHost;
+$("newHost").addEventListener("keydown", e => { if (e.key === "Enter") { addHost(); } });
+$("token").addEventListener("change", () => { cfg.token = $("token").value.trim(); save(cfg); });
+$("btnRetry").onclick = () => {
+  if (norm($("newHost").value)) addHost();
+  cfg.token = $("token").value.trim();
+  save(cfg);
+  connect();
+};
+
+if (editMode) showEditor(); else connect();
+</script>
+</body>
+</html>

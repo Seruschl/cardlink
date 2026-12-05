@@ -1,0 +1,115 @@
+#!/bin/sh
+# CardLink launcher for Linux: opens the CardLink interface of the first
+# Cardputer that answers. Several addresses can be stored (e.g. one per SD card
+# or operating system); the one that worked last is tried first.
+#
+#   cardlink-open            connect (asks for an address if none answers)
+#   cardlink-open --edit     change / add the address
+#
+# Settings: ${XDG_CONFIG_HOME:-~/.config}/cardlink-pc/config (mode 600)
+#   token=...                CardLink token
+#   browser=...              Chromium-based browser (optional)
+#   host=192.168.1.50        one line per address, optionally with :port
+#
+# SPDX-License-Identifier: GPL-3.0-or-later
+
+CONF_DIR="${XDG_CONFIG_HOME:-$HOME/.config}/cardlink-pc"
+CONF="$CONF_DIR/config"
+PORT=8822
+
+case "${LC_ALL:-${LC_MESSAGES:-${LANG:-}}}" in de*) DE=1 ;; *) DE=0 ;; esac
+t() { if [ "$DE" = 1 ]; then printf '%s' "$1"; else printf '%s' "$2"; fi; }
+
+# ---- dialogs (kdialog, zenity, or the terminal) ------------------------------
+ask() { # ask <title> <text> <default>  -> answer on stdout, rc 1 = cancelled
+    if command -v kdialog >/dev/null 2>&1 && [ -n "$DISPLAY$WAYLAND_DISPLAY" ]; then
+        kdialog --title "$1" --inputbox "$2" "$3"
+    elif command -v zenity >/dev/null 2>&1 && [ -n "$DISPLAY$WAYLAND_DISPLAY" ]; then
+        zenity --entry --title="$1" --text="$2" --entry-text="$3"
+    elif [ -t 0 ]; then
+        printf '%s [%s]: ' "$2" "$3" >&2; read -r a || return 1; printf '%s' "${a:-$3}"
+    else
+        return 1
+    fi
+}
+info() { # info <title> <text>
+    if command -v kdialog >/dev/null 2>&1 && [ -n "$DISPLAY$WAYLAND_DISPLAY" ]; then
+        kdialog --title "$1" --sorry "$2"
+    elif command -v zenity >/dev/null 2>&1 && [ -n "$DISPLAY$WAYLAND_DISPLAY" ]; then
+        zenity --warning --title="$1" --text="$2"
+    else
+        echo "$1: $2" >&2
+    fi
+}
+
+# ---- settings ----------------------------------------------------------------
+get() { sed -n "s/^$1=//p" "$CONF" 2>/dev/null | head -n 1; }
+hosts() { sed -n 's/^host=//p' "$CONF" 2>/dev/null; }
+save() { # save <token> <browser> <hosts, newline separated>
+    mkdir -p "$CONF_DIR"
+    umask 077
+    {
+        echo "token=$1"
+        [ -n "$2" ] && echo "browser=$2"
+        printf '%s\n' "$3" | awk 'NF && !seen[$0]++ { print "host=" $0 }'
+    } > "$CONF.tmp" && mv -f "$CONF.tmp" "$CONF"
+}
+url_of() { case "$1" in *:*) echo "http://$1/" ;; *) echo "http://$1:$PORT/" ;; esac; }
+
+TOKEN=$(get token)
+BROWSER=$(get browser)
+HOSTS=$(hosts)
+
+if [ -z "$BROWSER" ] || ! command -v "$BROWSER" >/dev/null 2>&1; then
+    BROWSER=
+    for b in google-chrome-stable google-chrome chromium chromium-browser brave-browser brave \
+             microsoft-edge-stable microsoft-edge; do
+        command -v "$b" >/dev/null 2>&1 && { BROWSER=$b; break; }
+    done
+fi
+[ -n "$BROWSER" ] || { info CardLink "$(t 'Kein Chromium-Browser gefunden (Chrome, Chromium, Brave, Edge).' \
+                                          'No Chromium-based browser found (Chrome, Chromium, Brave, Edge).')"; exit 1; }
+
+edit_address() { # asks for a new address and puts it first; rc 1 = cancelled
+    cur=$(printf '%s\n' "$HOSTS" | head -n 1)
+    list=$(printf '%s\n' "$HOSTS" | paste -sd ' ' -)
+    new=$(ask CardLink "$(t "Adresse des Cardputers (IP oder Name, optional :Port).
+Gespeichert: ${list:-keine}
+Eine Adresse löschen: \"-\" davor schreiben, z. B. -192.168.1.51" \
+"Address of the Cardputer (IP or name, optionally :port).
+Stored: ${list:-none}
+Remove an address: put \"-\" in front, e.g. -192.168.1.51")" "$cur") || return 1
+    new=$(printf '%s' "$new" | tr -d ' ')
+    [ -n "$new" ] || return 1
+    case "$new" in
+        -*) HOSTS=$(printf '%s\n' "$HOSTS" | grep -vxF -- "${new#-}") ;;
+        *)  HOSTS=$(printf '%s\n%s\n' "$new" "$HOSTS") ;;
+    esac
+    if [ -z "$TOKEN" ]; then
+        TOKEN=$(ask CardLink "$(t 'Token (auf dem Cardputer: cat ~/.config/cardlink/token)' \
+                                  'Token (on the Cardputer: cat ~/.config/cardlink/token)')" "") || return 1
+    fi
+    save "$TOKEN" "$BROWSER" "$HOSTS"
+    HOSTS=$(hosts)
+}
+
+if [ "$1" = "--edit" ]; then
+    edit_address || exit 0
+fi
+[ -n "$HOSTS" ] && [ -n "$TOKEN" ] || edit_address || exit 0
+
+# ---- find a Cardputer that answers -------------------------------------------
+probe() { curl -sf -m 1.5 -o /dev/null -H "X-Token: $TOKEN" "$(url_of "$1")api/info"; }
+while :; do
+    found=
+    for h in $HOSTS; do
+        if probe "$h"; then found=$h; break; fi
+    done
+    [ -n "$found" ] && break
+    # nothing answered (or wrong token): offer to enter another address
+    edit_address || exit 0
+done
+
+# remember: the working address goes first
+save "$TOKEN" "$BROWSER" "$(printf '%s\n%s\n' "$found" "$HOSTS")"
+exec "$BROWSER" "--app=$(url_of "$found")#t=$TOKEN" --class=CardLink

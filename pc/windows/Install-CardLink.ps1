@@ -5,7 +5,10 @@
 # Weboberfläche deines Cardputer Zero in einem eigenen Fenster öffnet (Edge oder Chrome).
 #
 # Usage / Aufruf:  double-click Install-CardLink.cmd
-#                  or: powershell -ExecutionPolicy Bypass -File Install-CardLink.ps1 [-Address 192.168.1.50] [-Port 8822] [-Token xyz] [-Uninstall]
+#                  or: powershell -ExecutionPolicy Bypass -File Install-CardLink.ps1 [-Address "192.168.1.50 192.168.1.51"] [-Port 8822] [-Token xyz] [-Uninstall]
+#
+# Several addresses are possible (e.g. one per SD card / system): the shortcut opens start.html,
+# which opens the first Cardputer that answers. "CardLink – Adresse ändern" edits the list.
 
 param(
     [string]$Address,
@@ -23,9 +26,10 @@ $links = @(
     (Join-Path ([Environment]::GetFolderPath('Programs')) 'CardLink.lnk'),
     (Join-Path ([Environment]::GetFolderPath('Desktop')) 'CardLink.lnk')
 )
+$editLink = Join-Path ([Environment]::GetFolderPath('Programs')) (T 'CardLink – Adresse ändern.lnk' 'CardLink – change address.lnk')
 
 if ($Uninstall) {
-    foreach ($l in $links) { if (Test-Path $l) { Remove-Item $l -Force } }
+    foreach ($l in ($links + $editLink)) { if (Test-Path $l) { Remove-Item $l -Force } }
     if (Test-Path $appDir) { Remove-Item $appDir -Recurse -Force }
     Write-Host (T 'CardLink wurde entfernt.' 'CardLink has been removed.')
     exit 0
@@ -45,43 +49,50 @@ if (-not $browser) {
     exit 1
 }
 
-if (-not $Address) { $Address = Read-Host (T 'Adresse des Cardputers (z. B. 192.168.1.50)' 'Address of the Cardputer (e.g. 192.168.1.50)') }
+if (-not $Address) { $Address = Read-Host (T 'Adresse(n) des Cardputers, mehrere mit Leerzeichen (z. B. 192.168.1.50 192.168.1.51)' 'Address(es) of the Cardputer, several separated by spaces (e.g. 192.168.1.50 192.168.1.51)') }
 $Address = $Address.Trim()
 if (-not $Address) { Write-Host (T 'Keine Adresse angegeben.' 'No address given.') -ForegroundColor Red; exit 1 }
 if (-not $Token) { $Token = Read-Host (T 'Token (auf dem Cardputer: cat ~/.config/cardlink/token)' 'Token (on the Cardputer: cat ~/.config/cardlink/token)') }
 $Token = $Token.Trim()
 
-# Verbindung prüfen / check the connection
-$hostPart = if ($Address.Contains(':')) { "[$Address]" } else { $Address }
-$base = "http://${hostPart}:$Port"
-try {
-    $info = Invoke-RestMethod -Uri "$base/api/info" -Headers @{ 'X-Token' = $Token } -TimeoutSec 6
-    Write-Host ((T 'Verbunden mit' 'Connected to') + " $($info.name) (CardLink $($info.version))") -ForegroundColor Green
-} catch {
-    Write-Host ((T 'Warnung: Cardputer nicht erreichbar oder Token falsch' 'Warning: Cardputer not reachable or wrong token') + " – $($_.Exception.Message)") -ForegroundColor Yellow
-    Write-Host (T 'Die Verknüpfung wird trotzdem angelegt.' 'The shortcut is created anyway.')
+$hosts = @($Address -split '[\s,;]+' | Where-Object { $_ })
+
+# Verbindung prüfen / check the connections
+foreach ($h in $hosts) {
+    $hostPart = if ($h.Contains(':')) { $h } else { "${h}:$Port" }
+    try {
+        $info = Invoke-RestMethod -Uri "http://$hostPart/api/info" -Headers @{ 'X-Token' = $Token } -TimeoutSec 4
+        Write-Host ("$h – " + (T 'verbunden mit' 'connected to') + " $($info.name) (CardLink $($info.version))") -ForegroundColor Green
+    } catch {
+        Write-Host ("$h – " + (T 'gerade nicht erreichbar oder Token falsch' 'not reachable right now or wrong token')) -ForegroundColor Yellow
+    }
 }
 
 New-Item -ItemType Directory -Force -Path $appDir | Out-Null
 Copy-Item (Join-Path $PSScriptRoot 'cardlink.ico') (Join-Path $appDir 'cardlink.ico') -Force
+Copy-Item (Join-Path $PSScriptRoot 'start.html') (Join-Path $appDir 'start.html') -Force
 
-# Eigenes Browser-Profil: hält das Token getrennt und öffnet sauber als App-Fenster
-# Separate browser profile: keeps the token apart and opens cleanly as an app window
+# Eigenes Browser-Profil: hält Token und Adressliste getrennt und öffnet sauber als App-Fenster
+# Separate browser profile: keeps token and address list apart and opens cleanly as an app window
 $profileDir = Join-Path $appDir 'browser-profile'
-$url = "$base/#t=$([uri]::EscapeDataString($Token))"
-$arguments = "--app=`"$url`" --user-data-dir=`"$profileDir`" --no-first-run"
-
-$shell = New-Object -ComObject WScript.Shell
-foreach ($l in $links) {
-    $s = $shell.CreateShortcut($l)
+$startUrl = 'file:///' + ((Join-Path $appDir 'start.html') -replace '\\', '/')
+$hash = 'hosts=' + (($hosts | ForEach-Object { [uri]::EscapeDataString($_) }) -join ',') +
+        "&port=$Port&t=$([uri]::EscapeDataString($Token))"
+function Make-Link([string]$path, [string]$urlHash) {
+    $s = $shell.CreateShortcut($path)
     $s.TargetPath = $browser
-    $s.Arguments = $arguments
+    $s.Arguments = "--app=`"$startUrl#$urlHash`" --user-data-dir=`"$profileDir`" --no-first-run"
     $s.IconLocation = (Join-Path $appDir 'cardlink.ico')
     $s.Description = 'CardLink – Cardputer Zero'
     $s.WorkingDirectory = $appDir
     $s.Save()
 }
 
+$shell = New-Object -ComObject WScript.Shell
+foreach ($l in $links) { Make-Link $l $hash }
+Make-Link $editLink 'edit'
+
 Write-Host ''
 Write-Host (T 'Fertig: „CardLink“ liegt im Startmenü und auf dem Desktop.' 'Done: "CardLink" is in the Start menu and on the desktop.') -ForegroundColor Green
+Write-Host (T 'CardLink öffnet die erste Adresse, die antwortet. Adressen ändern: Startmenü → „CardLink – Adresse ändern“.' 'CardLink opens the first address that answers. Change addresses: Start menu → "CardLink – change address".')
 Write-Host (T "Entfernen: Install-CardLink.cmd -Uninstall" "Remove: Install-CardLink.cmd -Uninstall")

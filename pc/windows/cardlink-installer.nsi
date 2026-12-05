@@ -1,6 +1,8 @@
 ; CardLink for Windows – graphical installer (NSIS 3)
 ; Creates a "CardLink" shortcut (Start menu + desktop) that opens the CardLink web interface
 ; of your Cardputer Zero in its own window (Microsoft Edge or Google Chrome).
+; The shortcut opens start.html, which tries the stored addresses (several are possible,
+; e.g. one per SD card or operating system) and opens the first Cardputer that answers.
 ;
 ; Build:  makensis cardlink-installer.nsi      -> CardLink-Setup.exe
 ;
@@ -10,9 +12,10 @@ Unicode true
 !include "MUI2.nsh"
 !include "nsDialogs.nsh"
 !include "LogicLib.nsh"
+!include "WordFunc.nsh"
 
 !ifndef VERSION
-  !define VERSION "1.5.0"
+  !define VERSION "1.6.0"
 !endif
 !define APPNAME "CardLink"
 !define UNINSTKEY "Software\Microsoft\Windows\CurrentVersion\Uninstall\CardLink"
@@ -61,8 +64,10 @@ LangString ConnTitle ${LANG_ENGLISH} "Connection to the Cardputer"
 LangString ConnTitle ${LANG_GERMAN} "Verbindung zum Cardputer"
 LangString ConnSub ${LANG_ENGLISH} "CardLink must be running on the Cardputer Zero (see README)."
 LangString ConnSub ${LANG_GERMAN} "Auf dem Cardputer Zero muss CardLink laufen (siehe README)."
-LangString LblAddress ${LANG_ENGLISH} "Address of the Cardputer (IP or host name, e.g. 192.168.1.50):"
-LangString LblAddress ${LANG_GERMAN} "Adresse des Cardputers (IP oder Name, z. B. 192.168.1.50):"
+LangString LblAddress ${LANG_ENGLISH} "Address(es) of the Cardputer, several separated by spaces (e.g. 192.168.1.50 192.168.1.51):"
+LangString LblAddress ${LANG_GERMAN} "Adresse(n) des Cardputers, mehrere mit Leerzeichen getrennt (z. B. 192.168.1.50 192.168.1.51):"
+LangString EditName ${LANG_ENGLISH} "CardLink – change address"
+LangString EditName ${LANG_GERMAN} "CardLink – Adresse ändern"
 LangString LblPort ${LANG_ENGLISH} "Port:"
 LangString LblPort ${LANG_GERMAN} "Port:"
 LangString LblToken ${LANG_ENGLISH} "Token (on the Cardputer: cat ~/.config/cardlink/token):"
@@ -140,25 +145,34 @@ Function ConnPageLeave
 FunctionEnd
 
 Function MakeShortcut
-  ; $0 = Ziel-Datei der Verknüpfung / path of the .lnk file
-  ; Eigenes Browser-Profil hält das Token getrennt / own browser profile keeps the token apart
+  ; $0 = path of the .lnk file, $1 = URL hash for start.html
+  ; Own browser profile keeps token and address list apart from the normal browser
+  ${WordReplace} "$INSTDIR" "\" "/" "+" $2
   CreateShortcut "$0" "$Browser" \
-    '--app="http://$Address:$Port/#t=$Token" --user-data-dir="$INSTDIR\browser-profile" --no-first-run' \
+    '--app="file:///$2/start.html#$1" --user-data-dir="$INSTDIR\browser-profile" --no-first-run' \
     "$INSTDIR\cardlink.ico" 0 SW_SHOWNORMAL "" "CardLink – Cardputer Zero"
 FunctionEnd
 
 Section "CardLink"
   SetOutPath "$INSTDIR"
   File "cardlink.ico"
+  File "start.html"
   WriteUninstaller "$INSTDIR\Uninstall.exe"
 
   ; Einstellungen merken (für Neuinstallation) / remember settings (for reinstalling)
   WriteRegStr HKCU "Software\CardLink" "Address" "$Address"
   WriteRegStr HKCU "Software\CardLink" "Port" "$Port"
 
+  ; Addresses: spaces/semicolons -> commas for the URL hash
+  ${WordReplace} "$Address" " " "," "+" $3
+  ${WordReplace} "$3" ";" "," "+" $3
+  StrCpy $1 "hosts=$3&port=$Port&t=$Token"
   StrCpy $0 "$SMPROGRAMS\CardLink.lnk"
   Call MakeShortcut
   StrCpy $0 "$DESKTOP\CardLink.lnk"
+  Call MakeShortcut
+  StrCpy $1 "edit"
+  StrCpy $0 "$SMPROGRAMS\$(EditName).lnk"
   Call MakeShortcut
 
   WriteRegStr HKCU "${UNINSTKEY}" "DisplayName" "CardLink"
@@ -177,7 +191,10 @@ FunctionEnd
 
 Section "Uninstall"
   Delete "$SMPROGRAMS\CardLink.lnk"
+  Delete "$SMPROGRAMS\CardLink – change address.lnk"
+  Delete "$SMPROGRAMS\CardLink – Adresse ändern.lnk"
   Delete "$DESKTOP\CardLink.lnk"
+  Delete "$INSTDIR\start.html"
   RMDir /r "$INSTDIR\browser-profile"
   Delete "$INSTDIR\cardlink.ico"
   Delete "$INSTDIR\Uninstall.exe"

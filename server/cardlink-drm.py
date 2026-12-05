@@ -73,7 +73,7 @@ class Drm:
     def __init__(self, path):
         self.fd = os.open(path, os.O_RDWR | O_CLOEXEC)
         self.lock = threading.Lock()
-        # Whoever opens card1 first automatically becomes DRM master. Give that up at once,
+        # Whoever opens the panel card first automatically becomes DRM master. Give that up at once,
         # otherwise KMS apps cannot take over the display.
         try:
             fcntl.ioctl(self.fd, DROP_MASTER)

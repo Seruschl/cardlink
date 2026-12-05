@@ -62,8 +62,13 @@ Symbols are sent with the Cardputer's own key codes (read from its keymap), so `
 
 Requirements: the Cardputer Zero's Linux image with Python 3 (standard library only), your user in the groups `video` and `input` (the default user already is).
 
+Either download `CardLink-Server-<version>.tar.gz` from the [releases](../../releases) or use the `server` folder of this repository:
+
 ```sh
-# on your PC
+# on your PC – release archive …
+scp CardLink-Server-<version>.tar.gz cardputer:
+ssh cardputer 'tar xzf CardLink-Server-*.tar.gz && mv cardlink-server-* cardlink-server'
+# … or from a clone of this repository
 scp -r server cardputer:cardlink-server
 # on the Cardputer
 cd ~/cardlink-server
@@ -78,7 +83,7 @@ sh install.sh
 sudo sh install-drm.sh
 ```
 
-It runs sandboxed by systemd (only `/dev/dri/card1`, no network, only `CAP_SYS_ADMIN`), and immediately gives up the DRM master role so other apps can still take over the display. Remove it with `sudo systemctl disable --now cardlink-drm && sudo rm /etc/systemd/system/cardlink-drm.service && sudo rm -r /usr/local/lib/cardlink`.
+It runs sandboxed by systemd (only the DRM devices, no network, only `CAP_SYS_ADMIN`), and immediately gives up the DRM master role so other apps can still take over the display. Remove it with `sudo systemctl disable --now cardlink-drm && sudo rm /etc/systemd/system/cardlink-drm.service && sudo rm -r /usr/local/lib/cardlink`.
 
 Useful commands on the Cardputer:
 
@@ -107,8 +112,8 @@ Install the APK from the [releases](../../releases) or build it yourself (see be
 
 The PC version is an app window with screen, key bar and file manager. It is served by the Cardputer itself, so there is nothing to build – you only install a launcher:
 
-* **Windows:** run **`CardLink-Setup.exe`** from the [releases](../../releases) (no admin rights needed; asks for address and token; uninstall via *Settings → Apps*). Windows SmartScreen may warn because the installer is not code-signed: *More info → Run anyway*. Alternatively double-click `pc/windows/Install-CardLink.cmd`.
-* **Linux:** `sh pc/linux/install-cardlink.sh` – adds "CardLink" to the application menu.
+* **Windows:** run **`CardLink-Setup.exe`** from the [releases](../../releases) (no admin rights needed; asks for address(es) and token; uninstall via *Settings → Apps*). Several addresses can be entered separated by spaces; the shortcut opens a small start page that opens the first Cardputer that answers. Start menu → *CardLink – change address* edits the list. Windows SmartScreen may warn because the installer is not code-signed: *More info → Run anyway*. Alternatively double-click `pc/windows/Install-CardLink.cmd`.
+* **Linux:** `sh pc/linux/install-cardlink.sh` – adds "CardLink" to the application menu. Several addresses can be stored (e.g. `sh pc/linux/install-cardlink.sh "192.168.1.50 192.168.1.51" TOKEN` for different SD cards or systems); the launcher opens the first one that answers. Right-click the menu entry → *Change address…* to add, change or remove one (`-address` removes it). Settings live in `~/.config/cardlink-pc/config`.
 
 The launcher opens CardLink in its own window using Edge or Chrome (Linux: Chrome, Chromium, Brave or Edge), so one of them must be installed.
 
@@ -209,13 +214,27 @@ Key codes are Linux input event codes (`linux/input-event-codes.h`).
 
 ---
 
+## Resource usage
+
+Measured on a Cardputer Zero (4 cores, 446 MB RAM, Debian) with server 1.5.1 while two clients were streaming:
+
+| | `cardlink` service | `cardlink-drm` helper |
+|---|---|---|
+| Memory (RSS) | ~14–18 MB | ~9–13 MB |
+| CPU while streaming | ~2 % of one core | ~3–5 % of one core |
+| CPU with no client connected | ~0 | ~0 |
+
+* About **30 MB of RAM** in total – the main cost of keeping CardLink running all the time.
+* While somebody watches, roughly 1–2 % of the whole CPU. With no viewer the capture thread stops completely; the server only waits for connections.
+* Network: only changed row bands are sent, zlib-compressed – almost nothing for a still screen, more for games or scrolling. The frame rate can be lowered with `fps`.
+
 ## Tested with
 
 Only what is listed here has actually been tested – other setups may work, but have not been tried:
 
-* **Cardputer Zero** with the stock Linux image (service, DRM helper, special characters via the device keymap)
+* **Cardputer Zero** with the stock Linux image (service, DRM helper, special characters via the device keymap), with Kali Linux (panel framebuffer detected automatically) and with Gh0st OS
 * **Android tablet** (real device) and the Android 15 emulator
-* **PC:** Linux with the menu entry (Google Chrome); Windows with the graphical installer `CardLink-Setup.exe` and the PowerShell launcher (`Install-CardLink.cmd`)
+* **PC:** Linux with the menu entry (Google Chrome), including several addresses; Windows with the graphical installer `CardLink-Setup.exe` 1.5 and the PowerShell launcher (`Install-CardLink.cmd`). The multi-address start page of installer 1.6 was tested in Chrome, not yet on a Windows PC.
 * **M5Stack Tab5** with ESP32-P4 chip revision v1.0, GT911 touch, with and without the Tab5 Keyboard
 
 Not tested yet: macOS, Tab5 units with chip revision v3.x.
@@ -261,9 +280,11 @@ Ich wollte meinen Cardputer Zero aus der Ferne steuern – das kleine Display gr
 
 1. **Cardputer:** Ordner `server` auf den Cardputer kopieren, dort `sh install.sh` ausführen. Das Skript zeigt Adresse und Token an. Optional `sudo sh install-drm.sh`, damit auch Spiele/Apps mit KMS/DRM im Bild erscheinen.
 2. **Android:** APK aus den Releases installieren, Adresse, Port `8822` und Token eintragen.
-3. **PC:** Windows: `CardLink-Setup.exe` aus den Releases installieren; Linux: `sh pc/linux/install-cardlink.sh`. CardLink öffnet sich dann als eigenes Fenster (Edge bzw. Chrome muss installiert sein).
+3. **PC:** Windows: `CardLink-Setup.exe` aus den Releases installieren (mehrere Adressen mit Leerzeichen getrennt möglich, Startmenü → „CardLink – Adresse ändern“); Linux: `sh pc/linux/install-cardlink.sh` (mehrere Adressen möglich, der Starter öffnet die erste, die antwortet; Rechtsklick auf den Menüeintrag → „Adresse ändern…“). CardLink öffnet sich dann als eigenes Fenster (Edge bzw. Chrome muss installiert sein).
 4. **Tab5:** Firmware flashen (vorher Werks-Firmware sichern, siehe oben; Chip-Revision beachten), WLAN wählen, Adresse und Token eingeben. Mit Tab5 Keyboard: Querformat, **Sym + Esc** = Menü. Ohne Tastatur: Hochformat mit Bildschirmtastatur. An-Knopf kurz = Bild aus/an.
 
 Alle Oberflächen gibt es auf Deutsch und Englisch (Android: Einstellungen, PC: Knopf „DE/EN“, Tab5: Menü).
 
 Nur im Heimnetz oder über ein VPN (z. B. Tailscale) verwenden – die Verbindung ist per Token geschützt, aber nicht verschlüsselt.
+
+**Ressourcen:** zusammen etwa 30 MB Arbeitsspeicher; beim Streamen rund 1–2 % der CPU, ohne Zuschauer praktisch nichts (Details im Abschnitt „Resource usage“).
