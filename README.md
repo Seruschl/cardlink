@@ -123,6 +123,14 @@ The launcher opens CardLink in its own window using Edge or Chrome (Linux: Chrom
 
 ### M5Stack Tab5
 
+<p align="center">
+  <img src="docs/images/tab5-landscape-keyboard.jpg" alt="Tab5 with Tab5 Keyboard in landscape, showing the Cardputer screen" height="330">
+  <img src="docs/images/tab5-portrait.jpg" alt="Tab5 in portrait with the on-screen keyboard" height="330">
+  <img src="docs/images/tab5-portrait-launcher.jpg" alt="Tab5 in portrait showing the Cardputer launcher" height="330">
+</p>
+
+*Left: with the Tab5 Keyboard (landscape). Middle and right: without keyboard (portrait, on-screen keyboard).*
+
 Firmware for the [M5Stack Tab5](https://docs.m5stack.com/en/core/Tab5) (ESP32-P4), optionally with the [Tab5 Keyboard](https://docs.m5stack.com/en/tab5/Tab5_Keyboard).
 
 * **With the Tab5 Keyboard:** landscape, the Cardputer screen fills the display (4×). Everything is controlled from the keyboard:
@@ -382,6 +390,14 @@ Der Starter öffnet CardLink in einem eigenen Fenster mit Edge oder Chrome (Linu
 * „DE/EN“ oben rechts wechselt die Sprache, das Zahnrad ändert das Token.
 
 #### M5Stack Tab5
+
+<p align="center">
+  <img src="docs/images/tab5-landscape-keyboard.jpg" alt="Tab5 mit Tab5 Keyboard im Querformat, zeigt den Cardputer-Bildschirm" height="330">
+  <img src="docs/images/tab5-portrait.jpg" alt="Tab5 im Hochformat mit Bildschirmtastatur" height="330">
+  <img src="docs/images/tab5-portrait-launcher.jpg" alt="Tab5 im Hochformat mit dem Cardputer-Launcher" height="330">
+</p>
+
+*Links: mit Tab5 Keyboard (Querformat). Mitte und rechts: ohne Tastatur (Hochformat, Bildschirmtastatur).*
 
 Firmware für den [M5Stack Tab5](https://docs.m5stack.com/en/core/Tab5) (ESP32-P4), optional mit dem [Tab5 Keyboard](https://docs.m5stack.com/en/tab5/Tab5_Keyboard).
 
