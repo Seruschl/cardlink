@@ -110,6 +110,13 @@ Install the APK from the [releases](../../releases) or build it yourself (see be
 
 ### PC (Linux / Windows)
 
+<p align="center">
+  <img src="docs/images/pc-linux-screen.png" alt="CardLink on Linux showing the Cardputer lock screen" width="49%">
+  <img src="docs/images/pc-linux-launcher.png" alt="CardLink on Linux showing the Cardputer launcher" width="49%">
+</p>
+
+*CardLink on Linux (German interface): live screen, key bar, text input and screenshot button.*
+
 The PC version is an app window with screen, key bar and file manager. It is served by the Cardputer itself, so there is nothing to build – you only install a launcher:
 
 * **Windows:** run **`CardLink-Setup.exe`** from the [releases](../../releases) (no admin rights needed; asks for address(es) and token; uninstall via *Settings → Apps*). Several addresses can be entered separated by spaces; the shortcut opens a small start page that opens the first Cardputer that answers. Start menu → *CardLink – change address* edits the list. Windows SmartScreen may warn because the installer is not code-signed: *More info → Run anyway*. Alternatively double-click `pc/windows/Install-CardLink.cmd`.
@@ -377,6 +384,13 @@ Die APK aus den [Releases](../../releases) installieren oder selbst bauen (siehe
 * **Einstellungen:** Verbindung, weiche Skalierung, Sprache (automatisch / Deutsch / English).
 
 #### PC (Linux / Windows)
+
+<p align="center">
+  <img src="docs/images/pc-linux-screen.png" alt="CardLink unter Linux mit dem Sperrbildschirm des Cardputers" width="49%">
+  <img src="docs/images/pc-linux-launcher.png" alt="CardLink unter Linux mit dem Cardputer-Launcher" width="49%">
+</p>
+
+*CardLink unter Linux: Live-Bild, Tastenleiste, Texteingabe und Screenshot-Knopf.*
 
 Die PC-Version ist ein App-Fenster mit Bild, Tastenleiste und Dateimanager. Sie wird vom Cardputer selbst ausgeliefert, es gibt also nichts zu bauen. Man installiert nur einen Starter:
 
