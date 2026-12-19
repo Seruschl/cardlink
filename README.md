@@ -147,6 +147,7 @@ Firmware for the [M5Stack Tab5](https://docs.m5stack.com/en/core/Tab5) (ESP32-P4
   * keyboard LEDs: green connected, yellow connecting, red error, blue no Wi-Fi
 * **Without keyboard:** portrait with an on-screen keyboard; tap *Menu* in the top right.
 * Plugging the keyboard in or out switches the layout automatically.
+* **Battery:** the status bar shows the charge level of the Tab5 (estimated from the voltage), with a lightning bolt while charging; yellow from 30 %, red from 15 %.
 * **Power button:** a short press turns screen, keyboard LEDs and Wi-Fi off; the next press turns them back on. (The button actually power-cycles the board – the firmware remembers its state in the RTC.) A double press switches the Tab5 off completely.
 
 On first start pick your Wi-Fi network, then enter password, address and token.
@@ -422,6 +423,7 @@ Firmware für den [M5Stack Tab5](https://docs.m5stack.com/en/core/Tab5) (ESP32-P
   * LEDs der Tastatur: grün verbunden, gelb verbindet, rot Fehler, blau kein WLAN
 * **Ohne Tastatur:** Hochformat mit Bildschirmtastatur; oben rechts auf *Menü* tippen.
 * Ein- oder Ausstecken der Tastatur schaltet das Layout automatisch um.
+* **Akku:** Die Statusleiste zeigt den Ladestand des Tab5 (aus der Spannung geschätzt), beim Laden mit Blitz; ab 30 % gelb, ab 15 % rot.
 * **An-Knopf:** Kurz drücken schaltet Bild, Tastatur-LEDs und WLAN aus, der nächste Druck wieder an. (Der Knopf startet die Platine tatsächlich neu – die Firmware merkt sich den Zustand im RTC.) Doppelt drücken schaltet den Tab5 ganz aus.
 
 Beim ersten Start das WLAN wählen, dann Passwort, Adresse und Token eingeben.

@@ -30,7 +30,7 @@
 #include "esp_attr.h"
 
 static const char* TAG = "cardlink";
-static constexpr const char* VERSION = "1.4.1";
+static constexpr const char* VERSION = "1.6.0";
 
 // ---------------------------------------------------------------- Colours
 static uint32_t C_BG, C_PANEL, C_LINE, C_FG, C_DIM, C_ACC, C_BAD, C_OK;
@@ -756,6 +756,76 @@ static void apply_layout(bool p) {
     ESP_LOGI(TAG, "%s, display %dx%d (rotation %d), mirror x%d", p ? "portrait" : "landscape", SW, SH, r, MS);
 }
 
+// ---------------------------------------------------------------- Battery of the Tab5
+// Two Li-ion cells in series, measured by the INA226. The level is estimated from the voltage,
+// corrected by the voltage drop across the internal resistance (otherwise it jumps on plugging in).
+static int batt_pct = -1;          // shown level, -1 = no battery / no reading
+static bool batt_charging = false;
+static constexpr int BATT_LOW = 15;
+static bool batt_low() { return batt_pct >= 0 && batt_pct <= BATT_LOW && !batt_charging; }
+
+static int batt_level(float cell_mv) {
+    static constexpr struct { int mv, pct; } curve[] = {{4120, 100}, {4000, 88}, {3900, 77}, {3800, 62}, {3700, 43},
+                                                        {3600, 25}, {3500, 12}, {3400, 5}, {3300, 0}};
+    if (cell_mv >= curve[0].mv) return 100;
+    for (size_t i = 1; i < sizeof curve / sizeof curve[0]; i++) {
+        auto &hi = curve[i - 1], &lo = curve[i];
+        if (cell_mv >= lo.mv) return lo.pct + (int)((cell_mv - lo.mv) * (hi.pct - lo.pct) / (hi.mv - lo.mv) + 0.5f);
+    }
+    return 0;
+}
+
+static void batt_poll() {   // every 2 s, main task only (internal I2C bus)
+    static constexpr float PACK_OHM = 0.15f;
+    static float avg = 0;
+    static int polls = 0;
+    int mv = M5.Power.getBatteryVoltage();
+    int ma = M5.Power.getBatteryCurrent();   // + charging, - discharging
+    if (mv < 5000 || mv > 9000) {
+        batt_pct = -1;
+        batt_charging = false;
+        avg = 0;
+        return;
+    }
+    float cell = (mv - ma * PACK_OHM) / 2;
+    avg = avg > 0 ? avg + (cell - avg) / 8 : cell;
+    bool chg = ma > (batt_charging ? 30 : 60);
+    int pct = batt_level(avg);
+    // show a new value only from 2 % on, so that the display does not flicker between two numbers
+    if (batt_pct < 0 || chg != batt_charging || abs(pct - batt_pct) >= 2 || pct == 0 || pct == 100) batt_pct = pct;
+    batt_charging = chg;
+    if (polls++ % 30 == 0) ESP_LOGI(TAG, "battery %d mV, %d mA -> %d %%%s", mv, ma, batt_pct, chg ? ", charging" : "");
+}
+
+// draws the battery right-aligned at xr in the status bar, returns its left edge
+static int draw_batt(int xr) {
+    if (batt_pct < 0) return xr;
+    auto& d = M5.Display;
+    char txt[16];
+    snprintf(txt, sizeof txt, "%d%%", batt_pct);
+    uint32_t col = batt_charging ? C_OK : batt_low() ? C_BAD : batt_pct <= 30 ? C_ACC : C_FG;
+    int bw = portrait ? 44 : 38, bh = portrait ? 24 : 20, y = (BAR_H - bh) / 2;
+    d.setTextDatum(middle_right);
+    d.setTextColor(col, C_PANEL);
+    d.drawString(txt, xr, BAR_H / 2);
+    int x = xr - d.textWidth("100%") - 12 - bw;   // fixed place, independent of the number of digits
+    d.drawRoundRect(x, y, bw, bh, 4, col);
+    d.drawRoundRect(x + 1, y + 1, bw - 2, bh - 2, 3, col);
+    d.fillRect(x + bw, y + bh / 2 - 4, 4, 8, col);
+    int fill = (bw - 8) * batt_pct / 100;
+    if (batt_pct > 0) d.fillRect(x + 4, y + 4, std::max(fill, 2), bh - 8, col);
+    if (batt_charging) {   // lightning bolt with a dark edge
+        int cx = x + bw / 2, cy = BAR_H / 2, h = bh / 2 + 2;
+        auto bolt = [&](int g, uint32_t c) {
+            d.fillTriangle(cx + 3 + g, cy - h - g, cx - 7 - g, cy + 2 + g, cx + 2 + g, cy + 2 + g, c);
+            d.fillTriangle(cx - 3 - g, cy + h + g, cx + 7 + g, cy - 2 - g, cx - 2 - g, cy - 2 - g, c);
+        };
+        bolt(2, C_PANEL);
+        bolt(0, C_ACC);
+    }
+    return x;
+}
+
 // ---------------------------------------------------------------- Drawing
 static void draw_bar(bool force) {
     char buf[96];
@@ -775,39 +845,48 @@ static void draw_bar(bool force) {
     else snprintf(buf, sizeof buf, T("%s  \xC2\xB7  %d Bilder/s", "%s  \xC2\xB7  %d fps"), peer_name[0] ? peer_name : T("verbunden", "connected"), fps);
     std::string modtxt;
     if (!portrait) for (auto* m : mods) if (active(*m)) { modtxt += m == &m_ctrl ? T("Strg", "Ctrl") : m->name; modtxt += ' '; }
-    std::string key = std::string(buf) + "|" + modtxt + (portrait ? "p" : "q");
+    std::string key = std::string(buf) + "|" + modtxt + (portrait ? "p" : "q") + std::to_string(batt_pct) + (batt_charging ? "+" : "");
     if (!force && key == last_status) return;
     last_status = key;
     auto& d = M5.Display;
     d.fillRect(0, 0, SW, BAR_H, C_PANEL);
     d.setFont(portrait ? &fonts::lgfxJapanGothicP_28 : &fonts::lgfxJapanGothicP_24);
-    d.setTextDatum(middle_left);
-    d.setTextColor(C_FG, C_PANEL);
-    d.drawString("CardLink", 12, BAR_H / 2);
-    int x0 = portrait ? 140 : 120;
-    d.setTextColor(net_state == Net::Online ? C_OK : C_BAD, C_PANEL);
-    d.drawString("\xE2\x97\x8F", x0, BAR_H / 2);
-    d.setTextColor(C_DIM, C_PANEL);
-    d.drawString(buf, x0 + 28, BAR_H / 2);
+    // right side first: what remains is for the status text
+    int xr = draw_batt(portrait ? SW - 124 : SW - 12) - (batt_pct >= 0 ? 20 : 0);
     if (portrait) {   // menu button
         d.fillRoundRect(SW - 110, 6, 100, BAR_H - 12, 8, C_LINE);
         d.setTextColor(C_FG, C_LINE);
         d.setTextDatum(middle_center);
         d.drawString(T("Men\xC3\xBC", "Menu"), SW - 60, BAR_H / 2);
-        return;
+    } else {
+        const char* hint = batt_low() ? T("Akku schwach \xE2\x80\x93 bitte laden", "Battery low \xE2\x80\x93 please charge")
+                                      : T("Sym+Esc: Men\xC3\xBC", "Sym+Esc: menu");
+        d.setTextDatum(middle_right);
+        d.setTextColor(batt_low() ? C_BAD : C_DIM, C_PANEL);
+        d.drawString(hint, xr, BAR_H / 2);
+        xr -= d.textWidth(hint) + 16;
+        if (!modtxt.empty()) {
+            int mw = d.textWidth(modtxt.c_str()) + 16;
+            d.fillRoundRect(xr - mw, 6, mw, BAR_H - 12, 6, C_ACC);
+            d.setTextColor(C_BG, C_ACC);
+            d.setTextDatum(middle_center);
+            d.drawString(modtxt.c_str(), xr - mw / 2, BAR_H / 2);
+            xr -= mw + 12;
+        }
     }
-    d.setTextDatum(middle_right);
-    const char* hint = T("Sym+Esc: Men\xC3\xBC", "Sym+Esc: menu");
+    // portrait is narrow: leave out the title if the status text would not fit beside it
+    int x0 = portrait ? 140 : 120;
+    bool title = x0 + 28 + d.textWidth(buf) + (st || fps > 9 ? 0 : d.textWidth("0")) <= xr;
+    d.setTextDatum(middle_left);
+    d.setTextColor(C_FG, C_PANEL);
+    if (title) d.drawString("CardLink", 12, BAR_H / 2);
+    else x0 = 12;
+    d.setClipRect(0, 0, std::max(xr, 1), BAR_H);
+    d.setTextColor(net_state == Net::Online ? C_OK : C_BAD, C_PANEL);
+    d.drawString("\xE2\x97\x8F", x0, BAR_H / 2);
     d.setTextColor(C_DIM, C_PANEL);
-    d.drawString(hint, SW - 12, BAR_H / 2);
-    if (!modtxt.empty()) {
-        int w = d.textWidth(hint);
-        d.setTextColor(C_BG, C_ACC);
-        int mw = d.textWidth(modtxt.c_str()) + 16;
-        d.fillRoundRect(SW - 12 - w - 16 - mw, 6, mw, BAR_H - 12, 6, C_ACC);
-        d.setTextDatum(middle_center);
-        d.drawString(modtxt.c_str(), SW - 12 - w - 16 - mw / 2, BAR_H / 2);
-    }
+    d.drawString(buf, x0 + 28, BAR_H / 2);
+    d.clearClipRect();
 }
 
 static void draw_mirror_frame() {
@@ -1502,6 +1581,7 @@ extern "C" void app_main(void) {
         if (lgfx::millis() - rtc_ms >= 2000) {
             rtc_ms = lgfx::millis();
             rtc_mark(true);
+            batt_poll();
         }
         KbEv ev;
         while (xQueueReceive(kb_q, &ev, 0) == pdTRUE) {

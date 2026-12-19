@@ -2,6 +2,11 @@
 
 Release files: `CardLink-Server-<version>.tar.gz` (service for the Cardputer Zero), `CardLink-Android-<version>.apk`, `CardLink-Setup-<version>.exe` (Windows), `CardLink-Tab5-<version>-chiprev1.bin` (M5Stack Tab5, ESP32-P4 rev. v1.x). Checksums in `SHA256SUMS.txt`.
 
+## 2026-12-19
+
+**Tab5 1.6.0**
+* The status bar shows the battery of the Tab5 itself (icon and percent, lightning bolt while charging). Yellow from 30 %, red from 15 % with the note *Battery low – please charge* (note in landscape only). The level is estimated from the voltage.
+
 ## 2026-12-05
 
 **Server 1.5.2**
